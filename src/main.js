@@ -22,6 +22,7 @@ import { LootManager } from './loot.js';
 import { Fighter } from './fighter.js';
 import { BotController } from './ai.js';
 import { HUDManager } from './hud.js';
+import { SquadNetwork, MAX_SQUAD } from './network.js';
 
 class RumbleverseGame {
   constructor() {
@@ -71,9 +72,18 @@ class RumbleverseGame {
     this.activeTab = 'play'; // 'play' | 'locker' | 'moves' | 'settings'
     this.gameMode = 'solo';  // 'solo' | 'playground'
     this.botDifficulty = 'normal';
-    this.selectedBotCount = 29; // Default 30 fighters across 1.36km island!
+    this.selectedBotCount = 30; // Exact enemy bot count (20 / 30 / 40 / 60 / 80)!
     this.selectedModelId = this.career.modelId || 'Soldier';
     this.selectedOutfit = LOCKER_OUTFITS.find((o) => o.id === this.career.outfitId) || LOCKER_OUTFITS[0];
+    this.myNick = this.career.nick || 'OYUNCU';
+
+    // Co-op Squad Multiplayer (1-4 human friends on same team vs bots!)
+    this.net = new SquadNetwork();
+    this.remotePlayers = new Map(); // peerId -> Fighter
+    this.botMap = new Map();        // botId -> Fighter
+    this.spectateTarget = null;
+    this.netSendTimer = 0;
+    this.snapSendTimer = 0;
 
     // Live 3D Lobby Showcase Fighter (rotatable on the Battle Barge deck!)
     this.lobbyFighter = null;
@@ -123,23 +133,162 @@ class RumbleverseGame {
     this.elapsed = 0;
 
     this._buildLockerUI();
+    this._bindNetworkEvents();
     this.hud.updateCareerBadge(this.career);
     this._bindEvents();
     this._boot();
   }
 
+  _getMyNetProfile() {
+    return {
+      name: (this.myNick || 'OYUNCU').trim().slice(0, 14) || 'OYUNCU',
+      modelId: this.selectedModelId,
+      outfitId: this.selectedOutfit.id,
+    };
+  }
+
+  _getHumanFighters() {
+    const arr = [];
+    if (this.player) arr.push(this.player);
+    for (const rp of this.remotePlayers.values()) arr.push(rp);
+    return arr;
+  }
+
+  _bindNetworkEvents() {
+    const statusEl = document.getElementById('squad-status');
+    const countEl = document.getElementById('squad-count-badge');
+    const rosterEl = document.getElementById('squad-roster');
+    const codeBox = document.getElementById('squad-code-box');
+    const codeText = document.getElementById('squad-code-text');
+    const joinRow = document.getElementById('squad-join-row');
+    const btnCreate = document.getElementById('btn-create-room');
+    const btnLeave = document.getElementById('btn-leave-room');
+    const btnPlay = document.getElementById('btn-play');
+    const nickInp = document.getElementById('squad-nick');
+    if (nickInp) nickInp.value = this.myNick;
+
+    this.net.onStatus = (text, tone = 'info') => {
+      if (statusEl) {
+        statusEl.textContent = text;
+        statusEl.className = `sq-status ${tone}`;
+      }
+    };
+
+    this.net.onRosterChange = (members) => {
+      const n = Math.max(1, members.length || 1);
+      if (countEl) countEl.textContent = `${n} / ${MAX_SQUAD}`;
+      if (rosterEl) {
+        rosterEl.innerHTML = members.map((m) =>
+          `<div class="sq-member ${m.isHost ? 'host' : ''}">
+            <span>${m.isHost ? '👑' : '🛡️'} ${m.name}</span>
+            <span>${m.peerId === this.net.getMyPeerId() ? 'SEN' : 'HAZIR'}</span>
+          </div>`
+        ).join('');
+      }
+      const inRoom = this.net.role !== 'solo';
+      if (codeBox) codeBox.classList.toggle('hidden', !this.net.isHost() || !this.net.getRoomCode());
+      if (codeText) codeText.textContent = this.net.getRoomCode() || '------';
+      if (joinRow) joinRow.classList.toggle('hidden', inRoom);
+      if (btnCreate) btnCreate.classList.toggle('hidden', inRoom);
+      if (btnLeave) btnLeave.classList.toggle('hidden', !inRoom);
+      if (btnPlay) {
+        if (this.net.isClient()) {
+          btnPlay.disabled = true;
+          btnPlay.textContent = '⏳ LİDER BAŞLATMASI BEKLENİYOR';
+        } else {
+          btnPlay.disabled = false;
+          btnPlay.textContent = members.length > 1
+            ? `🔥 TAKIMLA GİR (${members.length}/${MAX_SQUAD})`
+            : '🔥 MAÇA GİR (OYNA)';
+        }
+      }
+    };
+
+    this.net.onStartMatch = (config) => {
+      this.startMatch(config);
+    };
+
+    this.net.onPlayerState = (peerId, data) => {
+      const mate = this.remotePlayers.get(peerId);
+      if (mate) mate._pendingNetState = data;
+    };
+
+    this.net.onPlayerAction = (peerId, action) => {
+      if (!this.net.isHost() || !action) return;
+      if (action.kind === 'hit_bot') {
+        const bot = this.botMap.get(action.botId);
+        if (!bot || !bot.alive) return;
+        const attacker = this.remotePlayers.get(peerId) || null;
+        const kb = new THREE.Vector3(action.kbX || 0, 0, action.kbZ || 0);
+        bot.takeHit(attacker, action.dmg || 60, kb, action.ly || 4, action.moveName || 'Vuruş', false, this._onKO, this._onHitStop);
+      }
+    };
+
+    this.net.onWorldSnap = (snap) => {
+      if (!this.net.isClient() || !snap) return;
+      if (snap.ring && this.world) {
+        this.world.ringCenter.set(snap.ring.cx, snap.ring.cz);
+        this.world.ringRadius = snap.ring.r;
+        this.world.nextRingCenter.set(snap.ring.ncx, snap.ring.ncz);
+        this.world.nextRingRadius = snap.ring.nr;
+        this.world.ringPhaseIndex = snap.ring.pi;
+        this.world.ringPhaseTimer = snap.ring.pt;
+        this.world.ringShrinking = Boolean(snap.ring.sh);
+        this.world._syncRingVisuals();
+      }
+      if (Array.isArray(snap.humans)) {
+        for (const hs of snap.humans) {
+          if (hs.id === this.net.getMyPeerId()) continue;
+          const mate = this.remotePlayers.get(hs.id);
+          if (mate) mate._pendingNetState = hs;
+        }
+      }
+      if (Array.isArray(snap.bots)) {
+        for (const b of snap.bots) {
+          const bf = this.botMap.get(`bot_${b[0]}`);
+          if (!bf) continue;
+          bf._pendingNetState = {
+            x: b[1], y: b[2], z: b[3], yaw: b[4],
+            hp: b[5], alive: b[6] === 1, inBarge: b[7] === 1,
+            skydiving: b[8] === 1, super: b[9] === 1, state: b[10] || 'idle',
+          };
+        }
+      }
+    };
+
+    this.net.onHostEvent = (evt) => {
+      if (!evt) return;
+      if (evt.kind === 'peer_left') {
+        const mate = this.remotePlayers.get(evt.peerId);
+        if (mate) {
+          mate.alive = false;
+          mate.root.visible = false;
+          if (mate.contactShadow) mate.contactShadow.visible = false;
+        }
+        this.hud.pushKillFeed(evt.name || 'Oyuncu', null, 'Bağlantı Koptu', true);
+      } else if (evt.kind === 'ko') {
+        this.hud.pushKillFeed(evt.victimName, evt.killerName, evt.reason, evt.involved);
+      } else if (evt.kind === 'player_damaged' && evt.peerId === this.net.getMyPeerId() && this.player?.alive) {
+        this.player.takeHit(null, evt.dmg || 45, new THREE.Vector3(0, 0, 0), 3.0, evt.moveName || 'Vuruş', false, this._onKO, this._onHitStop);
+      } else if (evt.kind === 'match_end') {
+        this._endMatch(Boolean(evt.victory), evt.rank || 1);
+      }
+    };
+  }
+
   _loadCareer() {
     try {
       const raw = localStorage.getItem('grapital_rumble_career_v1');
-      if (raw) return { wins: 0, kos: 0, bestDmg: 0, modelId: 'Soldier', outfitId: 'grapital_gold', ...JSON.parse(raw) };
+      if (raw) return { wins: 0, kos: 0, bestDmg: 0, modelId: 'Soldier', outfitId: 'grapital_gold', nick: 'OYUNCU', ...JSON.parse(raw) };
     } catch (_) {}
-    return { wins: 0, kos: 0, bestDmg: 0, modelId: 'Soldier', outfitId: 'grapital_gold' };
+    return { wins: 0, kos: 0, bestDmg: 0, modelId: 'Soldier', outfitId: 'grapital_gold', nick: 'OYUNCU' };
   }
 
   _saveCareer() {
     try {
       this.career.modelId = this.selectedModelId;
       this.career.outfitId = this.selectedOutfit.id;
+      this.career.nick = this.myNick;
       localStorage.setItem('grapital_rumble_career_v1', JSON.stringify(this.career));
       this.hud.updateCareerBadge(this.career);
     } catch (_) {}
@@ -297,6 +446,7 @@ class RumbleverseGame {
           this.selectedModelId = btn.dataset.model;
           this._spawnLobbyShowcase();
           this._saveCareer();
+          this.net.updateProfile(this._getMyNetProfile());
         });
       });
     }
@@ -326,6 +476,7 @@ class RumbleverseGame {
             const roleEl = document.getElementById('lobby-hero-role');
             if (roleEl) roleEl.textContent = `${mInfo.role} · ${this.selectedOutfit.name}`;
             this._saveCareer();
+            this.net.updateProfile(this._getMyNetProfile());
           }
         });
       });
@@ -362,11 +513,31 @@ class RumbleverseGame {
     this.cannonReticle = grp;
   }
 
-  startMatch() {
+  startMatch(remoteConfig = null) {
+    if (!remoteConfig && this.net.isClient()) return;
     this.audio.init();
     this.audio.playUIClick();
     this._clearMatch();
     if (this.lobbyFighter) this.lobbyFighter.root.visible = false;
+
+    // Broadcast match configuration to squad friends when Host launches!
+    const squadMembers = remoteConfig?.squadMembers
+      ? remoteConfig.squadMembers
+      : (this.net.role !== 'solo' ? [...this.net.members] : []);
+
+    const isClientStart = Boolean(remoteConfig);
+    if (isClientStart) {
+      this.gameMode = remoteConfig.gameMode || 'solo';
+      this.selectedBotCount = remoteConfig.botCount || 30;
+      this.botDifficulty = remoteConfig.diff || 'normal';
+    } else if (this.net.isHost() && this.net.members.length > 1) {
+      this.net.broadcastStartMatch({
+        botCount: this.gameMode === 'playground' ? 12 : this.selectedBotCount,
+        diff: this.gameMode === 'playground' ? 'easy' : this.botDifficulty,
+        gameMode: this.gameMode,
+        squadMembers,
+      });
+    }
 
     this.world.resetRing();
     this.loot.spawnAllCrates();
@@ -377,31 +548,58 @@ class RumbleverseGame {
     this.comboDmg = 0;
     this.comboTimer = 0;
     this.lockedTarget = null;
+    this.spectateTarget = null;
     this.fovPunch = 0;
 
-    // Create Player with exact Locker Model & Outfit!
+    // Create Local Human Player (teamId = 'humans')
     const playerProfile = {
-      name: 'SEN',
+      name: (this.myNick || 'SEN').trim().slice(0, 14) || 'SEN',
       model: this.selectedModelId,
       ...this.selectedOutfit,
     };
     this.player = new Fighter('player', playerProfile, true, this.scene, this.assets, this.world, this.vfx, this.audio, this.loot);
+    this.player.teamId = 'humans';
     this.player.onCombatEvent = this._onPlayerCombatEvent;
     this.player.pos.set(0, WORLD.BARGE_HEIGHT + 3.0, 16);
     this.fighters.push(this.player);
 
-    // Spawn AI Bots (in Playground mode: 12 calm sparring bots; in Solo BR: selected 19/29/39 bots!)
-    const botCount = this.gameMode === 'playground' ? 12 : this.selectedBotCount;
-    const diff = this.gameMode === 'playground' ? 'easy' : this.botDifficulty;
+    // Spawn Human Squad Teammates (zero friendly fire, cyan nameplates!)
+    const myPeerId = this.net.getMyPeerId();
+    let mateSlot = 1;
+    for (const m of squadMembers) {
+      if (!m || m.peerId === myPeerId) continue;
+      const outfit = LOCKER_OUTFITS.find((o) => o.id === m.outfitId) || LOCKER_OUTFITS[0];
+      const mate = new Fighter(
+        m.peerId,
+        { name: m.name || 'TAKIM', model: m.modelId || 'Soldier', ...outfit },
+        false,
+        this.scene, this.assets, this.world, this.vfx, this.audio, this.loot
+      );
+      mate.teamId = 'humans';
+      mate.isRemotePlayer = true;
+      mate.pos.set((mateSlot - 1.5) * 4.5, WORLD.BARGE_HEIGHT + 3.0, 16);
+      mate._redrawNameplate();
+      this.remotePlayers.set(m.peerId, mate);
+      this.fighters.push(mate);
+      mateSlot++;
+    }
+
+    // Spawn AI Enemy Bots (20 / 30 / 40 / 60 / 80!)
+    const botCount = remoteConfig ? remoteConfig.botCount : (this.gameMode === 'playground' ? 12 : this.selectedBotCount);
+    const diff = remoteConfig ? remoteConfig.diff : (this.gameMode === 'playground' ? 'easy' : this.botDifficulty);
     for (let i = 0; i < botCount; i++) {
       const base = FIGHTER_PROFILES[i % FIGHTER_PROFILES.length];
       const suffix = i >= FIGHTER_PROFILES.length ? ` ${Math.floor(i / FIGHTER_PROFILES.length) + 1}` : '';
       const prof = { ...base, name: base.name + suffix };
       const botF = new Fighter(`bot_${i}`, prof, false, this.scene, this.assets, this.world, this.vfx, this.audio, this.loot);
+      botF.teamId = `bot_${i}`;
       const a = (i / botCount) * Math.PI * 2;
       botF.pos.set(Math.cos(a) * 14, WORLD.BARGE_HEIGHT + 3.0, Math.sin(a) * 14);
+      this.botMap.set(botF.id, botF);
       this.fighters.push(botF);
-      this.bots.push(new BotController(botF, this.world, this.loot, diff, i, botCount));
+      if (!this.net.isClient()) {
+        this.bots.push(new BotController(botF, this.world, this.loot, diff, i, botCount));
+      }
     }
 
     this.mode = 'cannon';
@@ -453,6 +651,9 @@ class RumbleverseGame {
     this.projectiles = [];
     this.fighters = [];
     this.bots = [];
+    this.remotePlayers.clear();
+    this.botMap.clear();
+    this.spectateTarget = null;
     this.player = null;
     this.vfx.clear();
     if (this.cannonReticle) this.cannonReticle.visible = false;
@@ -499,6 +700,22 @@ class RumbleverseGame {
       this.comboTimer = 3.4;
       this.hud.updateCombo(this.comboCount, this.comboDmg);
       if (data.heavy) this.fovPunch = Math.min(this.fovPunch, -5.5);
+      // Co-op client reports hits on bots to Host authoritatively
+      if (this.net.isClient() && data.target && data.target.teamId !== 'humans') {
+        const dx = data.target.pos.x - this.player.pos.x;
+        const dz = data.target.pos.z - this.player.pos.z;
+        const d = Math.hypot(dx, dz) || 1;
+        const kb = data.heavy ? 16 : 5;
+        this.net.sendPlayerAction({
+          kind: 'hit_bot',
+          botId: data.target.id,
+          dmg: data.dmg || 60,
+          kbX: (dx / d) * kb,
+          kbZ: (dz / d) * kb,
+          ly: data.heavy ? 7 : 2,
+          moveName: data.moveName || 'Vuruş',
+        });
+      }
     } else if (type === 'hit_taken') {
       this.hud.triggerHitFlash();
       if (data.heavy) this.fovPunch = Math.min(this.fovPunch, -4.0);
@@ -524,8 +741,13 @@ class RumbleverseGame {
   };
 
   _onKO = (victim, killer, reason) => {
-    const involved = victim.isPlayer || Boolean(killer?.isPlayer);
+    const involved = victim.teamId === 'humans' || killer?.teamId === 'humans';
     this.hud.pushKillFeed(victim.name, killer?.name || null, reason, involved);
+    if (this.net.isHost() && this.remotePlayers.size > 0) {
+      this.net.broadcastHostEvent({
+        kind: 'ko', victimName: victim.name, killerName: killer?.name || null, reason, involved,
+      });
+    }
 
     if (killer?.isPlayer && !victim.isPlayer) {
       this.fovPunch = -10.0;
@@ -542,7 +764,22 @@ class RumbleverseGame {
       return;
     }
 
+    // Clients let the Host decide authoritative team Victory / Defeat
+    if (this.net.isClient()) {
+      if (victim.isPlayer) {
+        const mate = [...this.remotePlayers.values()].find((m) => m.alive);
+        if (mate) {
+          this.spectateTarget = mate;
+          this.hud.showAnnouncer('👁️ TAKIM ARKADAŞINI İZLİYORSUN', `${mate.name} hâlâ savaşıyor!`, '#38bdf8', 3500);
+        }
+      }
+      return;
+    }
+
     const alive = this.fighters.filter((f) => f.alive);
+    const aliveHumans = alive.filter((f) => f.teamId === 'humans');
+    const aliveBots = alive.filter((f) => f.teamId !== 'humans');
+
     if (alive.length <= 5 && this.mode === 'playing') {
       this.audio.setMusicMode('final');
       if (!this.finalRingAnnounced) {
@@ -551,10 +788,21 @@ class RumbleverseGame {
         this.audio.playRingBell(3);
       }
     }
-    if (victim.isPlayer) {
-      this._endMatch(false, alive.length + 1);
-    } else if (alive.length === 1 && alive[0].isPlayer) {
+
+    if (aliveBots.length === 0 && aliveHumans.length > 0) {
+      if (this.net.isHost() && this.remotePlayers.size > 0) {
+        this.net.broadcastHostEvent({ kind: 'match_end', victory: true, rank: 1 });
+      }
       this._endMatch(true, 1);
+    } else if (aliveHumans.length === 0) {
+      const rank = aliveBots.length + 1;
+      if (this.net.isHost() && this.remotePlayers.size > 0) {
+        this.net.broadcastHostEvent({ kind: 'match_end', victory: false, rank });
+      }
+      this._endMatch(false, rank);
+    } else if (victim.isPlayer && aliveHumans.length > 0) {
+      this.spectateTarget = aliveHumans[0];
+      this.hud.showAnnouncer('👁️ TAKIM ARKADAŞINI İZLİYORSUN', `${aliveHumans[0].name} hâlâ savaşıyor!`, '#38bdf8', 3500);
     }
   };
 
@@ -577,7 +825,7 @@ class RumbleverseGame {
     }
     if (victory) this.audio.playVictory();
     this.audio.setMusicMode('lobby');
-    this.hud.showEndScreen(victory, rank, this.fighters.length, this.player, this.matchElapsed);
+    this.hud.showEndScreen(victory, rank, this.fighters.length, this.player, this.matchElapsed, this.remotePlayers.size > 0);
   }
 
   // ===================== EVENT BINDINGS =====================
@@ -896,6 +1144,34 @@ class RumbleverseGame {
     document.getElementById('btn-slot-q')?.addEventListener('click', () => this.confirmSkillSlot(0));
     document.getElementById('btn-slot-e')?.addEventListener('click', () => this.confirmSkillSlot(1));
     document.getElementById('btn-slot-cancel')?.addEventListener('click', () => this.closeSkillSlotPicker());
+
+    // Co-op Squad Lobby Controls
+    document.getElementById('squad-nick')?.addEventListener('input', (e) => {
+      this.myNick = e.target.value.trim().slice(0, 14) || 'OYUNCU';
+      this._saveCareer();
+      this.net.updateProfile(this._getMyNetProfile());
+    });
+    document.getElementById('btn-create-room')?.addEventListener('click', () => {
+      this.audio.init();
+      this.audio.playUIClick();
+      this.net.createRoom(this._getMyNetProfile());
+    });
+    document.getElementById('btn-join-room')?.addEventListener('click', () => {
+      this.audio.init();
+      this.audio.playUIClick();
+      const inp = document.getElementById('squad-code-input');
+      this.net.joinRoom(inp?.value || '', this._getMyNetProfile());
+    });
+    document.getElementById('btn-copy-code')?.addEventListener('click', () => {
+      const code = this.net.getRoomCode();
+      if (!code) return;
+      navigator.clipboard?.writeText(code).catch(() => {});
+      this.net.onStatus?.(`Oda kodu kopyalandı: ${code}`, 'ok');
+    });
+    document.getElementById('btn-leave-room')?.addEventListener('click', () => {
+      this.audio.playUIClick();
+      this.net.leaveRoom();
+    });
   }
 
   _onResize() {
@@ -1002,8 +1278,9 @@ class RumbleverseGame {
       }
 
       for (const bot of this.bots) {
-        bot.update(rawDt, this.matchElapsed, this.fighters, this.player, 0, this._onKO, this._onHitStop);
+        bot.update(rawDt, this.matchElapsed, this.fighters, this._getHumanFighters(), 0, this._onKO, this._onHitStop);
       }
+      this._updateNetworkSync(rawDt);
 
       // Panoramic Battle Barge aiming view overlooking the massive island!
       const desiredCam = new THREE.Vector3(this.cannonAimX * 0.35, WORLD.BARGE_HEIGHT + 165, this.cannonAimZ * 0.35 + 240);
@@ -1011,6 +1288,7 @@ class RumbleverseGame {
       this.camera.lookAt(this.cannonAimX * 0.72, landY + 12, this.cannonAimZ * 0.72);
 
       this.hud.update(this.player, this.fighters, this.world, this.loot, null, this.camYaw, isPlayground);
+      this.hud.updateSquadHUD(this._getHumanFighters(), this.player);
       this._renderScene();
       return;
     }
@@ -1069,19 +1347,41 @@ class RumbleverseGame {
       this._updateTargetFocus();
     }
 
-    // Run Bots with 1v1 / max-2 Aggro Director + camera-frustum skinning culling!
+    // Run Bots with per-human Aggro Director + camera-frustum skinning culling!
     this._camFwd.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
-    let aggroCount = 0;
-    for (const bot of this.bots) {
-      const attackingPlayer = bot.update(rawDt, this.matchElapsed, this.fighters, this.player, aggroCount, this._onKO, this._onHitStop, this._camFwd);
-      if (attackingPlayer) aggroCount++;
+    const humanList = this._getHumanFighters();
+    if (!this.net.isClient()) {
+      // Snapshot remote human HP so Host relays authoritative bot damage to Clients
+      const prevRemoteHp = new Map();
+      for (const [pid, rf] of this.remotePlayers.entries()) {
+        prevRemoteHp.set(pid, rf.hp);
+      }
+      const aggroMap = new Map();
+      for (const bot of this.bots) {
+        const targetHuman = bot.update(rawDt, this.matchElapsed, this.fighters, humanList, aggroMap, this._onKO, this._onHitStop, this._camFwd);
+        if (targetHuman) aggroMap.set(targetHuman.id, (aggroMap.get(targetHuman.id) || 0) + 1);
+      }
+      if (this.net.isHost() && this.remotePlayers.size > 0) {
+        for (const [pid, rf] of this.remotePlayers.entries()) {
+          const prev = prevRemoteHp.get(pid);
+          if (typeof prev === 'number' && rf.hp < prev) {
+            const dmg = prev - rf.hp;
+            rf.hp = prev; // Client owns its actual HP and replies via p_state
+            this.net.broadcastHostEvent({
+              kind: 'player_damaged', peerId: pid, dmg, moveName: rf.lastHitMoveName || 'Bot Vuruşu',
+            });
+          }
+        }
+      }
     }
 
+    this._updateNetworkSync(rawDt);
     this._updateProjectiles(rawDt);
 
     // Follow-Player Crisp Sun Shadows
-    if (this.player && this.sunLight) {
-      const px = this.player.pos.x, py = this.player.pos.y, pz = this.player.pos.z;
+    const focusActor = this.player?.alive ? this.player : (this.spectateTarget?.alive ? this.spectateTarget : this.player);
+    if (focusActor && this.sunLight) {
+      const px = focusActor.pos.x, py = focusActor.pos.y, pz = focusActor.pos.z;
       this.sunLight.position.set(px + 68, py + 98, pz + 52);
       this.sunLight.target.position.set(px, py, pz);
       this.sunLight.target.updateMatrixWorld();
@@ -1099,9 +1399,114 @@ class RumbleverseGame {
 
     const nearPick = this.player?.alive ? this.loot.findNearestPickup(this.player.pos, 3.8) : null;
     this.hud.update(this.player, this.fighters, this.world, this.loot, nearPick, this.camYaw, isPlayground);
+    this.hud.updateSquadHUD(humanList, this.player);
 
     this._renderScene();
   };
+
+  _updateNetworkSync(dt) {
+    // Interpolate remote human teammates smoothly on both Host & Client
+    for (const mate of this.remotePlayers.values()) {
+      if (mate._pendingNetState) {
+        mate.applyRemoteState(mate._pendingNetState, dt);
+      }
+    }
+    // On Client, smoothly apply Host's bot snapshots
+    if (this.net.isClient()) {
+      for (const bf of this.botMap.values()) {
+        if (bf._pendingNetState) {
+          bf.applyRemoteState(bf._pendingNetState, dt);
+        }
+      }
+      this.netSendTimer -= dt;
+      if (this.netSendTimer <= 0 && this.player) {
+        this.netSendTimer = 0.05; // 20Hz state uplink
+        this.net.sendPlayerState({
+          x: +this.player.pos.x.toFixed(2),
+          y: +this.player.pos.y.toFixed(2),
+          z: +this.player.pos.z.toFixed(2),
+          yaw: +this.player.facingYaw.toFixed(2),
+          hp: Math.round(this.player.hp),
+          maxHp: this.player.maxHp,
+          state: this.player.state,
+          inBarge: this.player.inBarge,
+          skydiving: this.player.skydiving,
+          super: this.player.superstarActive,
+          alive: this.player.alive,
+          kos: this.player.kos,
+          dmg: Math.round(this.player.damageDealt),
+        });
+      }
+    } else if (this.net.isHost() && this.remotePlayers.size > 0) {
+      this.snapSendTimer -= dt;
+      if (this.snapSendTimer <= 0) {
+        this.snapSendTimer = 0.067; // 15Hz world snapshot
+        const humans = [];
+        if (this.player) {
+          humans.push({
+            id: this.net.getMyPeerId(),
+            x: +this.player.pos.x.toFixed(2),
+            y: +this.player.pos.y.toFixed(2),
+            z: +this.player.pos.z.toFixed(2),
+            yaw: +this.player.facingYaw.toFixed(2),
+            hp: Math.round(this.player.hp),
+            maxHp: this.player.maxHp,
+            state: this.player.state,
+            inBarge: this.player.inBarge,
+            skydiving: this.player.skydiving,
+            super: this.player.superstarActive,
+            alive: this.player.alive,
+            kos: this.player.kos,
+            dmg: Math.round(this.player.damageDealt),
+          });
+        }
+        for (const [pid, rp] of this.remotePlayers.entries()) {
+          humans.push({
+            id: pid,
+            x: +rp.pos.x.toFixed(2),
+            y: +rp.pos.y.toFixed(2),
+            z: +rp.pos.z.toFixed(2),
+            yaw: +rp.facingYaw.toFixed(2),
+            hp: Math.round(rp.hp),
+            maxHp: rp.maxHp,
+            state: rp.state,
+            inBarge: rp.inBarge,
+            skydiving: rp.skydiving,
+            super: rp.superstarActive,
+            alive: rp.alive,
+            kos: rp.kos,
+            dmg: Math.round(rp.damageDealt),
+          });
+        }
+        const bots = [];
+        let idx = 0;
+        for (const bf of this.botMap.values()) {
+          bots.push([
+            idx++,
+            +bf.pos.x.toFixed(1), +bf.pos.y.toFixed(1), +bf.pos.z.toFixed(1),
+            +bf.facingYaw.toFixed(2), Math.round(bf.hp),
+            bf.alive ? 1 : 0, bf.inBarge ? 1 : 0, bf.skydiving ? 1 : 0,
+            bf.superstarActive ? 1 : 0, bf.state,
+          ]);
+        }
+        this.net.broadcastWorldSnap({
+          ring: {
+            cx: +this.world.ringCenter.x.toFixed(1),
+            cz: +this.world.ringCenter.y.toFixed(1),
+            r: +this.world.ringRadius.toFixed(1),
+            ncx: +this.world.nextRingCenter.x.toFixed(1),
+            ncz: +this.world.nextRingCenter.y.toFixed(1),
+            nr: +this.world.nextRingRadius.toFixed(1),
+            pi: this.world.ringPhaseIndex,
+            pt: +this.world.ringPhaseTimer.toFixed(1),
+            sh: this.world.ringShrinking ? 1 : 0,
+          },
+          humans,
+          bots,
+        });
+      }
+    }
+  }
 
   _updateProjectiles(dt) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
@@ -1118,7 +1523,7 @@ class RumbleverseGame {
       // Fighter collision check
       if (!remove) {
         for (const other of this.fighters) {
-          if (other === p.owner || !other.alive || other.inBarge || other.skydiving) continue;
+          if (other === p.owner || !other.alive || other.inBarge || other.skydiving || other.teamId === p.owner?.teamId) continue;
           const dx = other.pos.x - p.pos.x;
           const dz = other.pos.z - p.pos.z;
           const dy = Math.abs((other.pos.y + 1.0) - p.pos.y);
@@ -1182,7 +1587,7 @@ class RumbleverseGame {
     let best = null;
     let bestScore = Infinity;
     for (const f of this.fighters) {
-      if (f === p || !f.alive || f.inBarge || f.skydiving) {
+      if (f === p || !f.alive || f.inBarge || f.skydiving || f.teamId === p.teamId) {
         if (f.lockRing) f.lockRing.visible = false;
         continue;
       }
@@ -1216,12 +1621,13 @@ class RumbleverseGame {
   }
 
   _updateThirdPersonCamera(dt) {
-    if (!this.player) return;
+    const target = this.player?.alive ? this.player : (this.spectateTarget?.alive ? this.spectateTarget : this.player);
+    if (!target) return;
 
     // Dynamic AAA FOV Juice (sprinting, skydiving, heavy slam punch!)
-    const speed = Math.hypot(this.player.vel.x, this.player.vel.z);
+    const speed = Math.hypot(target.vel.x, target.vel.z);
     const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const baseFov = this.player.skydiving ? 74 : (sprinting && speed > 12 ? 66.5 : 60);
+    const baseFov = target.skydiving ? 74 : (sprinting && speed > 12 ? 66.5 : 60);
     this.fovPunch = THREE.MathUtils.lerp(this.fovPunch, 0, Math.min(1, dt * 11));
     const targetFov = THREE.MathUtils.clamp(baseFov + this.fovPunch, 48, 78);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
@@ -1229,8 +1635,8 @@ class RumbleverseGame {
       this.camera.updateProjectionMatrix();
     }
 
-    this._camFocus.set(this.player.pos.x, this.player.pos.y + (this.player.skydiving ? 0.5 : 1.72), this.player.pos.z);
-    const dist = this.player.skydiving ? 12.5 : this.camDist;
+    this._camFocus.set(target.pos.x, target.pos.y + (target.skydiving ? 0.5 : 1.72), target.pos.z);
+    const dist = target.skydiving ? 12.5 : this.camDist;
 
     const horiz = Math.cos(this.camPitch) * dist;
     const vert = Math.sin(this.camPitch) * dist;
@@ -1240,7 +1646,7 @@ class RumbleverseGame {
       this._camFocus.z + Math.cos(this.camYaw) * horiz
     );
 
-    const clipped = this.player.skydiving ? this._camDesired : this.world.clipCamera(this._camFocus, this._camDesired);
+    const clipped = target.skydiving ? this._camDesired : this.world.clipCamera(this._camFocus, this._camDesired);
     this.camCurrentPos.lerp(clipped, Math.min(1, dt * 14));
     this.camCurrentLook.lerp(this._camFocus, Math.min(1, dt * 16));
 

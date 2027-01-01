@@ -48,13 +48,44 @@ export class BotController {
     this.stuckCount = 0;
     this.avoidTimer = 0;
     this.avoidDir = new THREE.Vector3();
+    this._skipAccum = 0;
+    this._frameCounter = slotIndex & 1;
   }
 
-  update(dt, matchElapsed, allFighters, player, activePlayerAggroCount, onKO, onHitStop, camFwd = null) {
+  update(dt, matchElapsed, allFighters, humanTargetOrList, activePlayerAggroCount, onKO, onHitStop, camFwd = null) {
     const f = this.f;
-    if (!f.alive) return false;
+    if (!f.alive) return null;
 
+    const humans = Array.isArray(humanTargetOrList)
+      ? humanTargetOrList.filter((h) => h && h.alive)
+      : (humanTargetOrList && humanTargetOrList.alive ? [humanTargetOrList] : []);
+
+    let nearestHuman = null;
+    let minHumanD2 = Infinity;
+    for (const h of humans) {
+      const dx = h.pos.x - f.pos.x;
+      const dz = h.pos.z - f.pos.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minHumanD2) {
+        minHumanD2 = d2;
+        nearestHuman = h;
+      }
+    }
+    const player = nearestHuman;
     const playerPos = player ? player.pos : null;
+
+    // 80-bot performance throttling: tick very distant ground bots every 2nd frame!
+    if (!f.inBarge && !f.skydiving && minHumanD2 > 165 * 165) {
+      this._frameCounter++;
+      this._skipAccum += dt;
+      if ((this._frameCounter & 1) === 1 && this._skipAccum < 0.09) {
+        return this.aiState === 'combat' && this.targetEnemy?.teamId === 'humans' ? this.targetEnemy : null;
+      }
+      dt = Math.min(0.095, this._skipAccum);
+      this._skipAccum = 0;
+    } else {
+      this._skipAccum = 0;
+    }
 
     // 1. Launch from Battle Barge across all 8 neighborhoods!
     if (f.inBarge) {
@@ -133,7 +164,7 @@ export class BotController {
       f.setBlocking(true);
       if (this.blockTimer <= 0) f.setBlocking(false);
       f.update(dt, this.moveInput, false, false, allFighters, onKO, onHitStop, playerPos, camFwd);
-      return this.targetEnemy === player;
+      return this.targetEnemy?.teamId === 'humans' ? this.targetEnemy : null;
     } else {
       f.setBlocking(false);
     }
@@ -325,7 +356,7 @@ export class BotController {
     }
 
     f.update(dt, this.moveInput, sprint, climb, allFighters, onKO, onHitStop, playerPos, camFwd);
-    return this.aiState === 'combat' && this.targetEnemy === player;
+    return this.aiState === 'combat' && this.targetEnemy?.teamId === 'humans' ? this.targetEnemy : null;
   }
 
   _chooseBehavior(matchElapsed, allFighters, player, activePlayerAggroCount) {
@@ -368,13 +399,16 @@ export class BotController {
     let bestEnemy = null;
     let bestDist = this.world.ringRadius < 120 ? 55 : 34;
     for (const other of allFighters) {
-      if (other === f || !other.alive || other.inBarge || other.skydiving) continue;
-      // Don't dogpile the player if maxAggro bots are already dueling the player!
-      if (other === player && this.targetEnemy !== player && activePlayerAggroCount >= this.diff.maxAggro) {
+      if (other === f || !other.alive || other.inBarge || other.skydiving || other.teamId === f.teamId) continue;
+      // Don't dogpile any human squad member if maxAggro bots are already dueling them!
+      const aggroOnOther = activePlayerAggroCount instanceof Map
+        ? (activePlayerAggroCount.get(other.id) || 0)
+        : (other === player ? activePlayerAggroCount : 0);
+      if (other.teamId === 'humans' && this.targetEnemy !== other && aggroOnOther >= this.diff.maxAggro) {
         continue;
       }
-      // Also give newly-landed player 18s safe looting breathing room unless player approaches very close (<9m)
-      if (other === player && matchElapsed < 22 && f.pos.distanceTo(player.pos) > 10) {
+      // Also give newly-landed human players 18s safe looting breathing room unless very close (<10m)
+      if (other.teamId === 'humans' && matchElapsed < 22 && f.pos.distanceTo(other.pos) > 10) {
         continue;
       }
       const d = f.pos.distanceTo(other.pos);

@@ -31,6 +31,10 @@ export class Fighter {
   constructor(id, profile, isPlayer, scene, assets, world, vfx, audio, loot) {
     this.id = id;
     this.name = isPlayer ? 'SEN' : profile.name;
+    this.teamId = isPlayer ? 'humans' : `bot_${id}`;
+    this.isRemotePlayer = false;
+    this.remoteTargetPos = null;
+    this.remoteTargetYaw = 0;
     this.profile = { ...profile };
     this.isPlayer = isPlayer;
     this.scene = scene;
@@ -431,25 +435,76 @@ export class Fighter {
     const ctx = this.hpBarCanvas.getContext('2d');
     ctx.clearRect(0, 0, 256, 64);
 
-    ctx.fillStyle = 'rgba(10, 15, 28, 0.78)';
+    const isMate = !this.isPlayer && this.teamId === 'humans';
+    ctx.fillStyle = isMate ? 'rgba(6, 36, 66, 0.88)' : 'rgba(10, 15, 28, 0.78)';
     ctx.beginPath();
     ctx.roundRect(14, 4, 228, 26, 8);
     ctx.fill();
+    if (isMate) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
 
-    ctx.fillStyle = this.superstarActive ? '#fde047' : '#f8fafc';
+    ctx.fillStyle = this.superstarActive ? '#fde047' : isMate ? '#7dd3fc' : '#f8fafc';
     ctx.font = 'bold 17px Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(this.superstarActive ? `★ ${this.name} ★` : this.name, 128, 22);
+    const label = isMate ? `🛡️ ${this.name}` : this.name;
+    ctx.fillText(this.superstarActive ? `★ ${label} ★` : label, 128, 22);
 
     ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
     ctx.fillRect(24, 35, 208, 17);
     const pct = Math.max(0, Math.min(1, this.hp / this.maxHp));
-    ctx.fillStyle = pct > 0.5 ? '#22c55e' : pct > 0.25 ? '#f59e0b' : '#ef4444';
+    ctx.fillStyle = isMate ? '#38bdf8' : pct > 0.5 ? '#22c55e' : pct > 0.25 ? '#f59e0b' : '#ef4444';
     ctx.fillRect(26, 37, Math.round(204 * pct), 13);
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.strokeStyle = isMate ? 'rgba(125,211,252,0.85)' : 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 2;
     ctx.strokeRect(24, 35, 208, 17);
     this.hpBarTex.needsUpdate = true;
+  }
+
+  applyRemoteState(s, dt) {
+    if (!s) return;
+    if (!this.remoteTargetPos) {
+      this.remoteTargetPos = new THREE.Vector3(s.x, s.y, s.z);
+      this.pos.set(s.x, s.y, s.z);
+    } else {
+      this.remoteTargetPos.set(s.x, s.y, s.z);
+    }
+    this.remoteTargetYaw = s.yaw || 0;
+    const prevHp = this.hp;
+    const prevSuper = this.superstarActive;
+    const prevAlive = this.alive;
+    if (typeof s.maxHp === 'number') this.maxHp = s.maxHp;
+    if (typeof s.hp === 'number') this.hp = s.hp;
+    if (typeof s.kos === 'number') this.kos = s.kos;
+    if (typeof s.dmg === 'number') this.damageDealt = s.dmg;
+    this.inBarge = Boolean(s.inBarge);
+    this.skydiving = Boolean(s.skydiving);
+    this.state = s.state || 'idle';
+    this.superstarActive = Boolean(s.super);
+    this.alive = s.alive !== false;
+
+    const k = Math.min(1, dt * 14);
+    const oldX = this.pos.x, oldZ = this.pos.z;
+    this.pos.lerp(this.remoteTargetPos, k);
+    let diff = this.remoteTargetYaw - this.facingYaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    this.facingYaw += diff * k;
+    this.grounded = !this.skydiving && Math.abs(this.vel.y) < 0.5;
+    const moveSpd = dt > 0.001 ? Math.hypot(this.pos.x - oldX, this.pos.z - oldZ) / dt : 0;
+
+    if (prevAlive !== this.alive) {
+      this.root.visible = this.alive;
+      if (this.contactShadow) this.contactShadow.visible = this.alive;
+    }
+    if (prevHp !== this.hp || prevSuper !== this.superstarActive) {
+      this._redrawNameplate();
+    }
+    if (this.alive) {
+      this._syncTransformAndAnim(dt, moveSpd, null, null);
+    }
   }
 
   _switchLocomotion(name, fade = 0.14) {
@@ -492,7 +547,7 @@ export class Fighter {
 
     if (allFighters) {
       for (const other of allFighters) {
-        if (other === this || !other.alive || other.inBarge || other.skydiving) continue;
+        if (other === this || !other.alive || other.inBarge || other.skydiving || other.teamId === this.teamId) continue;
         const dx = other.pos.x - this.pos.x;
         const dz = other.pos.z - this.pos.z;
         const dy = Math.abs(other.pos.y - this.pos.y);
@@ -830,7 +885,7 @@ export class Fighter {
     let bestScore = Infinity;
     if (allFighters) {
       for (const other of allFighters) {
-        if (other === this || !other.alive || other.inBarge || other.skydiving) continue;
+        if (other === this || !other.alive || other.inBarge || other.skydiving || other.teamId === this.teamId) continue;
         const dx = other.pos.x - this.pos.x;
         const dz = other.pos.z - this.pos.z;
         const dist = Math.hypot(dx, dz);
@@ -1220,7 +1275,7 @@ export class Fighter {
     }
 
     for (const target of allFighters) {
-      if (target === this || !target.alive || target.inBarge || target.skydiving) continue;
+      if (target === this || !target.alive || target.inBarge || target.skydiving || target.teamId === this.teamId) continue;
       if (target.iFrames > 0 || target.state === 'grabbed') continue;
       if (this.hitTargets.has(target.id)) continue;
 
@@ -1863,7 +1918,7 @@ export class Fighter {
         onHitStop(0.08, Math.min(1.3, 0.45 + heightMult * 0.28));
       }
       for (const other of allFighters) {
-        if (other === this || !other.alive || other.inBarge) continue;
+        if (other === this || !other.alive || other.inBarge || other.teamId === this.teamId) continue;
         if (other.pos.distanceTo(this.pos) <= rad) {
           const dir = other.pos.clone().sub(this.pos).setY(0).normalize();
           other.takeHit(this, dmg, dir.multiplyScalar(14 * Math.min(1.5, heightMult)), 9.5, 'Gökyüzü Dirseği', true, onKO, onHitStop);
@@ -1916,8 +1971,8 @@ export class Fighter {
     this.root.position.copy(this.pos);
 
     // Zero-visual-loss Frustum + Distance GPU Skinning Culling!
-    // Prevents GPU from skinning & rendering 28 offscreen/distant high-poly Mixamo fighters!
-    if (!this.isPlayer && playerPos) {
+    // Prevents GPU from skinning & rendering 28+ offscreen/distant high-poly Mixamo fighters!
+    if (!this.isPlayer && playerPos && !this.isRemotePlayer) {
       const dx = this.pos.x - playerPos.x;
       const dz = this.pos.z - playerPos.z;
       const d2 = dx * dx + dz * dz;
@@ -1972,8 +2027,12 @@ export class Fighter {
   }
 
   _updateVisualOverlays(dt, playerPos) {
-    if (this.nameplate && playerPos) {
-      this.nameplate.visible = this.pos.distanceToSquared(playerPos) < 62 * 62;
+    if (this.nameplate) {
+      if (this.isRemotePlayer || this.teamId === 'humans') {
+        this.nameplate.visible = !playerPos || this.pos.distanceToSquared(playerPos) < 180 * 180;
+      } else if (playerPos) {
+        this.nameplate.visible = this.pos.distanceToSquared(playerPos) < 62 * 62;
+      }
     }
     if (this.shieldMesh) {
       this.shieldMesh.visible = this.state === 'block';

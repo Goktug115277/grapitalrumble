@@ -57,6 +57,7 @@ export class HUDManager {
       dmgCount: document.getElementById('dmg-count'),
       ringStatus: document.getElementById('ring-status'),
       killFeed: document.getElementById('kill-feed'),
+      squadHud: document.getElementById('squad-hud'),
       minimap: document.getElementById('minimap-canvas'),
       tacMapOverlay: document.getElementById('tac-map-overlay'),
       tacMapCanvas: document.getElementById('tacmap-canvas'),
@@ -119,6 +120,27 @@ export class HUDManager {
   updateCareerBadge(stats) {
     if (!this.el.careerStats || !stats) return;
     this.el.careerStats.textContent = `🏆 ${stats.wins} Galibiyet · ⚡ ${stats.kos} K.O. · 💥 En İyi: ${Math.round(stats.bestDmg)}`;
+  }
+
+  updateSquadHUD(humanFighters, localPlayer) {
+    const el = this.el.squadHud;
+    if (!el) return;
+    const mates = (humanFighters || []).filter((f) => f && f !== localPlayer);
+    if (mates.length === 0) {
+      el.classList.add('hidden');
+      this._cache.squadHud = '';
+      return;
+    }
+    el.classList.remove('hidden');
+    const html = mates.map((m) => {
+      const pct = m.alive ? Math.max(0, Math.min(100, (m.hp / Math.max(1, m.maxHp)) * 100)) : 0;
+      const statusTxt = m.alive ? `${Math.ceil(m.hp)} / ${m.maxHp}` : 'ELENDİ';
+      return `<div class="sqh-row ${m.alive ? '' : 'dead'}">
+        <div class="sqh-top"><span class="sqh-name">🛡️ ${m.name}</span><span class="sqh-hp">${statusTxt}</span></div>
+        <div class="sqh-bar"><div class="sqh-fill" style="width:${pct.toFixed(1)}%"></div></div>
+      </div>`;
+    }).join('');
+    this._setHTML('squadHud', el, html);
   }
 
   showAnnouncer(title, subtitle = '', accentColor = '#facc15', durationMs = 2600) {
@@ -324,13 +346,15 @@ export class HUDManager {
     this._setHTML('killFeed', this.el.killFeed, html);
   }
 
-  showEndScreen(victory, rank, totalFighters, player, matchDurationSec = 0) {
+  showEndScreen(victory, rank, totalFighters, player, matchDurationSec = 0, isTeam = false) {
     this.el.cannonOverlay?.classList.add('hidden');
     this.el.ringWarning?.classList.add('hidden');
     this.el.endScreen?.classList.remove('hidden');
 
     if (this.el.endBanner) {
-      this.el.endBanner.textContent = victory ? '🏆 ŞAMPİYON ROYALE!' : '💥 NAKAVT OLDUN!';
+      this.el.endBanner.textContent = victory
+        ? (isTeam ? '🏆 TAKIM ŞAMPİYONU!' : '🏆 ŞAMPİYON ROYALE!')
+        : (isTeam ? '💥 TAKIM ELENDİ!' : '💥 NAKAVT OLDUN!');
       this.el.endBanner.className = victory ? 'end-banner victory' : 'end-banner defeat';
     }
     if (this.el.endSub) {
@@ -707,15 +731,23 @@ export class HUDManager {
     ctx.lineWidth = showDistrictNames ? 3.5 : 2.4;
     ctx.stroke();
 
-    // Nearby enemies
+    // Nearby enemies & human squad teammates
     for (const f of allFighters) {
-      if (!f.alive || f.isPlayer || f.inBarge) continue;
+      if (!f.alive || f === player || f.inBarge) continue;
+      const isMate = f.teamId === 'humans';
       const dist = Math.hypot(f.pos.x - player.pos.x, f.pos.z - player.pos.z);
-      if (!showDistrictNames && dist > 220 && world.ringRadius > 160) continue;
+      if (!isMate && !showDistrictNames && dist > 220 && world.ringRadius > 160) continue;
+      const fx = toX(f.pos.x);
+      const fy = toY(f.pos.z);
       ctx.beginPath();
-      ctx.arc(toX(f.pos.x), toY(f.pos.z), showDistrictNames ? 4.2 : 2.5, 0, Math.PI * 2);
-      ctx.fillStyle = f.superstarActive ? '#facc15' : '#fb7185';
+      ctx.arc(fx, fy, isMate ? (showDistrictNames ? 6.0 : 4.0) : (showDistrictNames ? 4.2 : 2.5), 0, Math.PI * 2);
+      ctx.fillStyle = isMate ? '#38bdf8' : (f.superstarActive ? '#facc15' : '#fb7185');
       ctx.fill();
+      if (isMate) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = showDistrictNames ? 2 : 1.4;
+        ctx.stroke();
+      }
     }
 
     // Player Arrow

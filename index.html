@@ -61,6 +61,30 @@
         <div class="pl-drag-hint">🖱️ Karakteri 360° döndürmek için ekrana sürükle</div>
       </div>
 
+      <!-- Co-op Squad Panel (1-4 Human Friends on Same Team vs Bots!) -->
+      <div id="squad-box" class="squad-panel">
+        <div class="sq-head">
+          <span>👥 ARKADAŞLARLA TAKIM</span>
+          <span id="squad-count-badge" class="sq-count">1 / 4</span>
+        </div>
+        <input id="squad-nick" class="sq-input" type="text" maxlength="14" placeholder="Takma adın..." />
+        <div class="sq-actions">
+          <button id="btn-create-room" class="opt-btn sq-btn-gold">➕ ODA KUR</button>
+          <button id="btn-leave-room" class="opt-btn sq-btn-red hidden">✖ AYRIL</button>
+        </div>
+        <div id="squad-code-box" class="sq-code-box hidden">
+          <span class="sq-code-lbl">ODA KODU:</span>
+          <span id="squad-code-text" class="sq-code-val">------</span>
+          <button id="btn-copy-code" class="sq-copy-btn">📋 Kopyala</button>
+        </div>
+        <div id="squad-join-row" class="sq-join-row">
+          <input id="squad-code-input" class="sq-input sq-code-inp" type="text" maxlength="6" placeholder="Oda kodu" />
+          <button id="btn-join-room" class="opt-btn sq-btn-cyan">🔗 KATIL</button>
+        </div>
+        <div id="squad-roster"></div>
+        <div id="squad-status" class="sq-status">Solo moddasın. Oda kur veya kodla katıl!</div>
+      </div>
+
       <div class="play-right-dock">
         <div class="dock-banner" style="display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1d4ed8,#0284c7);font-size:22px;font-weight:900;font-style:italic;color:#fde047;letter-spacing:1.5px;">★ GRAPITAL CITY · SEZON 1 ★</div>
 
@@ -73,11 +97,13 @@
         </div>
 
         <div>
-          <div class="menu-group-label">Dövüşçü Sayısı</div>
+          <div class="menu-group-label">Bot Sayısı (Hepsi Rakip — Sen &amp; Takımın Birlikte!)</div>
           <div class="option-row">
-            <button class="opt-btn bot-btn" data-bots="19">20 Kişi</button>
-            <button class="opt-btn bot-btn active" data-bots="29">30 Kişi</button>
-            <button class="opt-btn bot-btn" data-bots="39">40 Kişi</button>
+            <button class="opt-btn bot-btn" data-bots="20">20</button>
+            <button class="opt-btn bot-btn active" data-bots="30">30</button>
+            <button class="opt-btn bot-btn" data-bots="40">40</button>
+            <button class="opt-btn bot-btn" data-bots="60">60</button>
+            <button class="opt-btn bot-btn" data-bots="80">80</button>
           </div>
         </div>
 
@@ -246,6 +272,7 @@
     <div class="hud-top-left">
       <div id="kill-feed"></div>
       <div id="perks-row"></div>
+      <div id="squad-hud" class="hidden"></div>
     </div>
 
     <div class="hud-top-right">
@@ -383,6 +410,7 @@
     </div>
   </div>
 
+  <script src="./vendor/peerjs.min.js"></script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
