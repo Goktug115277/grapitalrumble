@@ -270,8 +270,8 @@ export class AssetManager {
       });
     };
 
-    this.materials.asphalt = mk('asphalt', { roughness: 0.80, metalness: 0.05, color: 0xd6dfea, normalScale: 0.9 });
-    this.materials.sidewalk = mk('sidewalk', { roughness: 0.84, metalness: 0.03, color: 0xf4ecdf, normalScale: 0.85 });
+    this.materials.asphalt = mk('asphalt', { roughness: 0.84, metalness: 0.04, color: 0x8e9aa8, normalScale: 0.9 });
+    this.materials.sidewalk = mk('sidewalk', { roughness: 0.84, metalness: 0.03, color: 0xf6efe2, normalScale: 0.85 });
     this.materials.concrete = mk('concrete', { roughness: 0.85, metalness: 0.04, color: 0xf0ece4, normalScale: 0.8 });
     this.materials.grass = mk('grass', { roughness: 0.90, metalness: 0.0, color: 0x8be474, normalScale: 0.95 });
     this.materials.sand = new THREE.MeshStandardMaterial({ color: 0xf6d88b, roughness: 0.92, metalness: 0.0 });
@@ -296,13 +296,79 @@ export class AssetManager {
       color: 0x62d955,
       side: THREE.DoubleSide,
     });
+    // Crisp procedural Rumbleverse vector-style billboard (replaces AI image!)
     this.materials.billboard = new THREE.MeshStandardMaterial({
-      map: this.textures.billboard || null,
-      emissiveMap: this.textures.billboard || null,
-      emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.42,
+      map: this._makeCanvasTex(512, 256, (ctx, w, h) => {
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#0f2d6b');
+        g.addColorStop(0.5, '#0284c7');
+        g.addColorStop(1, '#ea580c');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+        // Dynamic diagonal broadcast stripes
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        for (let x = -h; x < w + h; x += 64) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x + 28, 0);
+          ctx.lineTo(x + 28 - h * 0.5, h);
+          ctx.lineTo(x - h * 0.5, h);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 14;
+        ctx.strokeRect(8, 8, w - 16, h - 16);
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'italic 900 58px Impact, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('★ GRAPITAL CITY ★', w / 2, 118);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'italic 900 34px Impact, sans-serif';
+        ctx.fillText('RUMBLE ARENA LIVE', w / 2, 178);
+      }),
+      emissive: new THREE.Color(0x1e3a8a),
+      emissiveIntensity: 0.25,
       roughness: 0.35,
       metalness: 0.12,
+    });
+
+    // Warm glowing Rumbleverse storefront ground-floor lobby material!
+    this.materials.shopfront = new THREE.MeshStandardMaterial({
+      map: this._makeCanvasTex(512, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#1e3a5f';
+        ctx.fillRect(0, 0, w, h);
+        // Top decorative trim band
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(0, 0, w, 10);
+        // Warm glowing storefront windows & entry doors
+        for (let x = 14; x < w; x += 96) {
+          const wg = ctx.createLinearGradient(x, 22, x, h - 12);
+          wg.addColorStop(0, '#fef08a');
+          wg.addColorStop(0.55, '#fb923c');
+          wg.addColorStop(1, '#38bdf8');
+          ctx.fillStyle = wg;
+          ctx.fillRect(x, 24, 68, h - 38);
+          ctx.strokeStyle = '#f8fafc';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(x, 24, 68, h - 38);
+          // Glass diagonal glint
+          ctx.fillStyle = 'rgba(255,255,255,0.28)';
+          ctx.beginPath();
+          ctx.moveTo(x + 4, h - 16);
+          ctx.lineTo(x + 34, 28);
+          ctx.lineTo(x + 46, 28);
+          ctx.lineTo(x + 16, h - 16);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(0, h - 12, w, 12);
+      }, 2, 1),
+      emissive: new THREE.Color(0xf59e0b),
+      emissiveIntensity: 0.14,
+      roughness: 0.36,
+      metalness: 0.22,
     });
     this.materials.darkMetal = new THREE.MeshStandardMaterial({ color: 0x263142, roughness: 0.38, metalness: 0.78 });
     this.materials.chrome = new THREE.MeshStandardMaterial({ color: 0xe2eaf2, roughness: 0.16, metalness: 0.92 });

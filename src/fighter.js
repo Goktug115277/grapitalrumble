@@ -98,10 +98,12 @@ export class Fighter {
     this.idleStillTimer = 0;
     this.landedTime = 0;
 
-    // Climbing
+    // Climbing & wall-avoidance memory
     this.climbNormal = new THREE.Vector3();
     this.climbPhase = 0;
     this.climbStepSoundTimer = 0;
+    this.lastWallHit = false;
+    this.lastWallNormal = new THREE.Vector3();
 
     // Ring-Out 10s DQ timer
     this.ringOutTimer = WORLD.RING_OUT_LIMIT;
@@ -718,6 +720,81 @@ export class Fighter {
       else this.audio.playSwing(0.8);
     }
     return true;
+  }
+
+  // Throw held weapon (Chair / Trash Can / Stop Sign / Gold Golf Club) with soft-lock aim assist!
+  throwHeldWeapon(allFighters = null, aimYaw = null) {
+    if (!this.canAct() || !this.heldWeapon) return null;
+    const def = this.heldWeapon.def;
+    if (typeof aimYaw === 'number') this.facingYaw = aimYaw;
+
+    // Soft-lock aim toward any enemy in a forward cone within 28m!
+    const fwd = this.getForwardVec();
+    let bestTarget = null;
+    let bestScore = Infinity;
+    if (allFighters) {
+      for (const other of allFighters) {
+        if (other === this || !other.alive || other.inBarge || other.skydiving) continue;
+        const dx = other.pos.x - this.pos.x;
+        const dz = other.pos.z - this.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 28 || Math.abs(other.pos.y - this.pos.y) > 9) continue;
+        const dot = dist > 0.1 ? (dx * fwd.x + dz * fwd.z) / dist : 1;
+        if (dot < 0.45) continue;
+        const score = dist * (1.4 - dot * 0.5);
+        if (score < bestScore) { bestScore = score; bestTarget = other; }
+      }
+    }
+
+    const startPos = this.pos.clone().add(new THREE.Vector3(0, 1.45, 0));
+    const throwSpeed = 34.0;
+    const vel = new THREE.Vector3();
+    if (bestTarget) {
+      const targetPt = bestTarget.pos.clone().add(new THREE.Vector3(0, 1.15, 0));
+      const toT = targetPt.sub(startPos);
+      const tFlight = Math.max(0.12, toT.length() / throwSpeed);
+      this.facingYaw = Math.atan2(toT.x, toT.z);
+      vel.set(toT.x / tFlight, toT.y / tFlight + 0.5 * 16.0 * tFlight, toT.z / tFlight);
+    } else {
+      vel.set(fwd.x * throwSpeed, 4.2, fwd.z * throwSpeed);
+    }
+
+    // Detach the 3D weapon mesh into world space as a spinning projectile!
+    let projMesh = this.weaponAttachMesh;
+    if (projMesh) {
+      this.modelPivot.remove(projMesh);
+      this.weaponAttachMesh = null;
+      projMesh.position.copy(startPos);
+      this.scene.add(projMesh);
+    } else {
+      projMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.6, 0.6, 0.6),
+        new THREE.MeshStandardMaterial({ color: new THREE.Color(def.color).getHex(), roughness: 0.4 })
+      );
+      projMesh.position.copy(startPos);
+      this.scene.add(projMesh);
+    }
+    this.heldWeapon = null;
+
+    // Crisp throw animation & audio
+    this.state = 'attack';
+    this.stateTimer = 0;
+    this.stateDuration = 0.30;
+    this.currentMove = { id: 'throw', anim: 'cross', color: def.color, priority: 0, startup: 9, active: 0 };
+    if (this.isPlayer) {
+      this.audio.playSwing(1.25);
+      this.vfx.spawnFloatingText(this.pos, `🎯 ${def.short} FIRLATILDI!`, def.color, false);
+    }
+
+    return {
+      mesh: projMesh,
+      pos: startPos,
+      vel,
+      def,
+      owner: this,
+      age: 0,
+      life: 2.2,
+    };
   }
 
   startDodge(moveDir) {
@@ -1589,6 +1666,8 @@ export class Fighter {
     if (!this.grounded && this.pos.y > this.peakAirY) this.peakAirY = this.pos.y;
 
     const phys = this.world.resolvePhysics(this.pos, this.vel);
+    this.lastWallHit = phys.wallHit;
+    if (phys.wallHit) this.lastWallNormal.copy(phys.wallNormal);
     const wasAir = !this.grounded;
     this.grounded = phys.grounded;
     if (this.grounded) this.airDodgeUsed = false;

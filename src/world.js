@@ -668,7 +668,7 @@ export class GrapitalWorld {
     const whiteTrim = this.assets.materials.whiteTrim;
     const darkMetal = this.assets.materials.darkMetal;
     const awnings = this.assets.materials.awnings;
-    const lobbyMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.42, metalness: 0.35 });
+    const lobbyMat = this.assets.materials.shopfront || new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.42, metalness: 0.35 });
     const coralTrimMat = new THREE.MeshStandardMaterial({ color: 0xf4a261, roughness: 0.55 });
     const tealTrimMat = new THREE.MeshStandardMaterial({ color: 0x2dd4bf, roughness: 0.45 });
     const woodMat = new THREE.MeshStandardMaterial({ color: 0xb07d4f, roughness: 0.82 });
@@ -1652,13 +1652,6 @@ export class GrapitalWorld {
         barge.add(c);
       }
     }
-
-    const banner = new THREE.Mesh(new THREE.PlaneGeometry(18, 10), this.assets.materials.billboard);
-    banner.position.set(0, 9.2, -14);
-    barge.add(banner);
-    const bannerB = banner.clone();
-    bannerB.rotation.y = Math.PI;
-    barge.add(bannerB);
 
     barge.position.set(0, by, 0);
     this.scene.add(barge);

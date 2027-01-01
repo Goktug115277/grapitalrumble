@@ -467,7 +467,7 @@ export class HUDManager {
     if (this.el.weaponBadge) {
       if (player.heldWeapon) {
         this.el.weaponBadge.classList.remove('hidden');
-        this._setText('wpn', this.el.weaponBadge, `${player.heldWeapon.def.icon} ${player.heldWeapon.def.short} (${player.heldWeapon.usesLeft})`);
+        this._setText('wpn', this.el.weaponBadge, `${player.heldWeapon.def.icon} ${player.heldWeapon.def.short} (${player.heldWeapon.usesLeft}) · [R] FIRLAT`);
       } else {
         this.el.weaponBadge.classList.add('hidden');
       }

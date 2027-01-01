@@ -41,6 +41,13 @@ export class BotController {
     this.moveInput = new THREE.Vector3();
     this.retaliateTarget = null;
     this.retaliateTimer = 0;
+
+    // Anti-stuck & obstacle avoidance steering state!
+    this.lastCheckPos = new THREE.Vector3();
+    this.stuckCheckTimer = 0.4;
+    this.stuckCount = 0;
+    this.avoidTimer = 0;
+    this.avoidDir = new THREE.Vector3();
   }
 
   update(dt, matchElapsed, allFighters, player, activePlayerAggroCount, onKO, onHitStop, camFwd = null) {
@@ -269,6 +276,54 @@ export class BotController {
       }
     }
 
+    if (this.avoidTimer > 0) this.avoidTimer -= dt;
+
+    // Smart Anti-Stuck & Wall-Avoidance Detector (prevents bots from standing still or running into buildings!)
+    const wantsToMove = this.moveInput.lengthSq() > 0.04 && f.state === 'idle';
+    if (wantsToMove) {
+      // Immediate tangent slide if touching a wall while NOT intentionally climbing it!
+      if (f.lastWallHit && !climb && this.avoidTimer <= 0) {
+        const wn = f.lastWallNormal;
+        const side = this.strafeDir;
+        this.avoidDir.set(-wn.z * side + wn.x * 0.35, 0, wn.x * side + wn.z * 0.35).normalize();
+        this.avoidTimer = 0.85;
+        if (f.grounded && Math.random() < 0.45) f.jump();
+      }
+      this.stuckCheckTimer -= dt;
+      if (this.stuckCheckTimer <= 0) {
+        this.stuckCheckTimer = 0.45;
+        const movedSq = (f.pos.x - this.lastCheckPos.x) ** 2 + (f.pos.z - this.lastCheckPos.z) ** 2;
+        this.lastCheckPos.copy(f.pos);
+        if (movedSq < 0.38) {
+          this.stuckCount++;
+          this.strafeDir = -this.strafeDir;
+          const a = Math.atan2(this.moveInput.x, this.moveInput.z) + (Math.PI * 0.55) * this.strafeDir;
+          this.avoidDir.set(Math.sin(a), 0, Math.cos(a));
+          this.avoidTimer = 1.05;
+          if (f.grounded) f.jump();
+          // If stuck twice on an unreachable crate/waypoint, immediately pick an open street waypoint!
+          if (this.stuckCount >= 2) {
+            this.stuckCount = 0;
+            this.targetCrate = null;
+            this.targetPickup = null;
+            if (this.aiState !== 'combat') {
+              this.aiState = 'roam';
+              this._pickRoamWaypoint();
+            }
+          }
+        } else {
+          this.stuckCount = 0;
+        }
+      }
+    } else {
+      this.lastCheckPos.copy(f.pos);
+    }
+
+    if (this.avoidTimer > 0 && this.aiState !== 'combat') {
+      this.moveInput.copy(this.avoidDir);
+      sprint = true;
+    }
+
     f.update(dt, this.moveInput, sprint, climb, allFighters, onKO, onHitStop, playerPos, camFwd);
     return this.aiState === 'combat' && this.targetEnemy === player;
   }
@@ -353,7 +408,19 @@ export class BotController {
   }
 
   _pickRoamWaypoint() {
-    const rad = Math.max(15, this.world.ringRadius * 0.78);
+    // Prefer open curated street points inside the Storm Ring so bots NEVER target inside buildings!
+    const pts = this.world.streetPoints || [];
+    if (pts.length > 0) {
+      for (let tries = 0; tries < 8; tries++) {
+        const p = pts[Math.floor(Math.random() * pts.length)];
+        const d = Math.hypot(p.x - this.world.ringCenter.x, p.z - this.world.ringCenter.y);
+        if (d < Math.max(24, this.world.ringRadius - 24)) {
+          this.waypoint.set(p.x + (Math.random() - 0.5) * 14, 0.25, p.z + (Math.random() - 0.5) * 14);
+          return;
+        }
+      }
+    }
+    const rad = Math.max(15, this.world.ringRadius * 0.72);
     const a = Math.random() * Math.PI * 2;
     const d = Math.random() * rad;
     this.waypoint.set(

@@ -86,6 +86,7 @@ class RumbleverseGame {
     this.matchElapsed = 0;
     this.fighters = [];
     this.bots = [];
+    this.projectiles = [];
     this.player = null;
     this.pendingMagazinePickup = null; // Active Skill Magazine awaiting Q/E slot selection!
     this.nextSupplyDropAt = 32;
@@ -446,6 +447,8 @@ class RumbleverseGame {
   _clearMatch() {
     this.closeSkillSlotPicker();
     for (const f of this.fighters) f.dispose();
+    for (const p of this.projectiles) this.scene.remove(p.mesh);
+    this.projectiles = [];
     this.fighters = [];
     this.bots = [];
     this.player = null;
@@ -724,6 +727,9 @@ class RumbleverseGame {
         this.player.startDodge(this._getPlayerMoveVec());
       } else if (e.code === 'KeyG') {
         this.player.activateSuperstar();
+      } else if (e.code === 'KeyR') {
+        const proj = this.player.throwHeldWeapon(this.fighters, aimYaw);
+        if (proj) this.projectiles.push(proj);
       } else if (e.code === 'KeyT') {
         this.player.startEmote();
       } else if (e.code === 'KeyF') {
@@ -916,11 +922,11 @@ class RumbleverseGame {
         this.lobbyFighter.facingYaw = this.lobbyYaw;
         this.lobbyFighter.updateLobbyShowcase(rawDt);
 
-        // Shift camera smoothly right when in Locker tab so left customization panel never covers the hero!
+        // Frame the Lobby Hero cleanly with the live 3D Grapital City panorama stretching out behind!
         const offsetX = this.activeTab === 'locker' ? -1.1 : 0.0;
         const camZ = this.activeTab === 'locker' ? 3.85 : 4.55;
-        const desiredCam = new THREE.Vector3(offsetX, bargeY + 4.35, camZ);
-        const desiredLook = new THREE.Vector3(offsetX * 0.85, bargeY + 4.05, 0);
+        const desiredCam = new THREE.Vector3(offsetX, bargeY + 5.1, camZ + 0.7);
+        const desiredLook = new THREE.Vector3(offsetX * 0.85, bargeY + 3.55, -12);
         this.camera.position.lerp(desiredCam, Math.min(1, rawDt * 6));
         this.camera.lookAt(desiredLook);
 
@@ -1032,6 +1038,8 @@ class RumbleverseGame {
       if (attackingPlayer) aggroCount++;
     }
 
+    this._updateProjectiles(rawDt);
+
     // Follow-Player Crisp Sun Shadows
     if (this.player && this.sunLight) {
       const px = this.player.pos.x, py = this.player.pos.y, pz = this.player.pos.z;
@@ -1055,6 +1063,72 @@ class RumbleverseGame {
 
     this._renderScene();
   };
+
+  _updateProjectiles(dt) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.age += dt;
+      p.vel.y -= 16.0 * dt;
+      p.pos.addScaledVector(p.vel, dt);
+      p.mesh.position.copy(p.pos);
+      p.mesh.rotation.x += dt * 13.0;
+      p.mesh.rotation.y += dt * 9.0;
+
+      let remove = p.age >= p.life;
+
+      // Fighter collision check
+      if (!remove) {
+        for (const other of this.fighters) {
+          if (other === p.owner || !other.alive || other.inBarge || other.skydiving) continue;
+          const dx = other.pos.x - p.pos.x;
+          const dz = other.pos.z - p.pos.z;
+          const dy = Math.abs((other.pos.y + 1.0) - p.pos.y);
+          if (dx * dx + dz * dz < 1.65 * 1.65 && dy < 1.8) {
+            const dmg = p.def.damage * 1.25 * (p.owner?.damageMult || 1.0);
+            const dir = new THREE.Vector3(p.vel.x, 0, p.vel.z).normalize();
+            other.takeHit(
+              p.owner,
+              dmg,
+              dir.multiplyScalar((p.def.knockback || 20) * 1.15),
+              9.5,
+              `${p.def.short} (Fırlatma)`,
+              true,
+              this._onKO,
+              this._onHitStop,
+              true
+            );
+            this.vfx.spawnHitSparks(p.pos, 0xfacc15, 18, 10);
+            this.vfx.spawnCrateSplinters(p.pos, new THREE.Color(p.def.color).getHex());
+            this.vfx.spawnFloatingText(other.pos, '🎯 FIRLATMA İSABETİ!', '#facc15', true);
+            remove = true;
+            break;
+          }
+        }
+      }
+
+      // Crate smash check
+      if (!remove && this.loot.checkCrateHit(p.pos, 1.5, p.owner)) {
+        this.vfx.spawnCrateSplinters(p.pos, new THREE.Color(p.def.color).getHex());
+        remove = true;
+      }
+
+      // Ground / building roof impact check
+      if (!remove) {
+        const surfY = this.world.getSurfaceHeightAt(p.pos.x, p.pos.z);
+        if (p.pos.y <= surfY + 0.25) {
+          this.vfx.spawnHitSparks(p.pos, 0xe2e8f0, 8, 5);
+          this.vfx.spawnCrateSplinters(p.pos, new THREE.Color(p.def.color).getHex());
+          if (p.owner?.isPlayer) this.audio.playChairClang();
+          remove = true;
+        }
+      }
+
+      if (remove) {
+        this.scene.remove(p.mesh);
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
 
   _updateTargetFocus() {
     const p = this.player;
