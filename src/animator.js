@@ -215,6 +215,23 @@ export class FighterAnimator {
       return;
     }
 
+    // 6b. Left-Click Charged Heavy Strike Coil Windup!
+    if (f.state === 'charge_strike') {
+      const ratio = Math.min(1, f.chargeTime / 1.0);
+      const vib = Math.sin(this.time * (26 + ratio * 30)) * (0.04 + ratio * 0.06);
+      this._rot('mixamorigspine1', 0.18 * ratio, -0.68 * ratio + vib, 0);
+      this._rot('mixamorighead', -0.1 * ratio, 0.45 * ratio, 0);
+      this._rot('mixamorigrightarm', 0.55 * ratio + vib, 0.85 * ratio, 0.48 * ratio);
+      this._rot('mixamorigrightforearm', -1.25 * ratio, 0, -0.2);
+      this._rot('mixamorigleftarm', -1.05 * ratio, 0.45 * ratio, -0.25);
+      this._rot('mixamorigleftforearm', -0.95 * ratio, 0, 0);
+      this._rot('mixamorigleftupleg', -0.3 * ratio, 0, -0.12);
+      this._rot('mixamorigleftleg', 0.45 * ratio, 0, 0);
+      this._rot('mixamorigrightupleg', 0.15 * ratio, 0, 0.12);
+      this._showSlash(ratio >= 0.75 ? 0xff4d00 : 0xfacc15, 0.35 + ratio * 0.5, -1.2 + ratio * 0.8, 0.75 + ratio * 0.55);
+      return;
+    }
+
     // 7. Multi-Phase Combat Attacks with Glowing Slash Arcs!
     if (f.state === 'attack' && f.currentMove) {
       const t = Math.min(1, f.stateTimer / Math.max(0.01, f.stateDuration));
@@ -268,6 +285,14 @@ export class FighterAnimator {
         this._rot('mixamorigleftupleg', -0.32, 0, -0.18);
         this._rot('mixamorigrightupleg', -0.32, 0, 0.18);
         this._showSlash(colHex, 0.6, alt * 2.5, 1.1);
+      } else if (anim === 'charged_chop') {
+        // Explosive Charged Heavy Strike forward lunge slash with fiery arc!
+        pivot.rotation.y = f.facingYaw + (1 - snap) * -0.55 + snap * 0.75;
+        this._rot('mixamorigspine1', 0.34 * snap, 0.92 * snap - 0.55 * windup, 0);
+        this._rot('mixamorigrightarm', -1.65 * snap + 0.75 * windup, -0.25 * snap, 0.25);
+        this._rot('mixamorigrightforearm', -0.12 * snap - 1.25 * windup, 0, 0);
+        this._rot('mixamorigleftarm', 0.45 * snap, 0, -0.55);
+        if (t > 0.10 && t < 0.84) this._showSlash(colHex, 1.0 * snap, t * 7.5 - 1.2, 1.85);
       } else if (anim === 'atomic_punch') {
         this._rot('mixamorigspine1', 0.28 * snap, 0.95 * snap - 0.55 * windup, 0);
         this._rot('mixamorigrightarm', -1.72 * snap + 0.85 * windup, -0.1, 0.15);

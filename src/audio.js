@@ -672,4 +672,18 @@ export class SoundEngine {
   playClimb() {
     this._playNoise(0.06, 'bandpass', 900, 420, 0.15);
   }
+
+  // Rising electric hum while charging Left-Click Heavy Strike!
+  playChargeHum() {
+    this._playTone('sawtooth', 120, 420, 0.48, 0.12);
+    this._playTone('triangle', 240, 840, 0.48, 0.10);
+  }
+
+  // Explosive release blast for Charged Heavy Strike!
+  playChargedBlast() {
+    this._playTone('sine', 210, 32, 0.42, 0.85);
+    this._playTone('sawtooth', 420, 95, 0.28, 0.42);
+    this._playNoise(0.32, 'lowpass', 3200, 180, 0.72);
+    this._playTone('triangle', 880, 440, 0.22, 0.25, 0.02);
+  }
 }

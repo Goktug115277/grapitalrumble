@@ -24,6 +24,8 @@ const SHARED_SHADOW_GEO = new THREE.CircleGeometry(0.75, 16);
 SHARED_SHADOW_GEO.rotateX(-Math.PI / 2);
 const SHARED_LOCKRING_GEO = new THREE.RingGeometry(0.95, 1.25, 20);
 SHARED_LOCKRING_GEO.rotateX(-Math.PI / 2);
+const SHARED_CHARGE_GEO = new THREE.TorusGeometry(0.95, 0.085, 8, 28);
+const SHARED_CHARGECOL_GEO = new THREE.CylinderGeometry(0.7, 1.15, 1.9, 16, 1, true);
 
 export class Fighter {
   constructor(id, profile, isPlayer, scene, assets, world, vfx, audio, loot) {
@@ -58,6 +60,9 @@ export class Fighter {
     this.pods = [];
     this.grabCooldown = 0;      // Prevents right-click grab spam!
     this.grabImmuneTimer = 0;   // Anti-chain-grab protection after being slammed!
+    this.magPickupCooldown = 0; // Prevents bots from re-picking up dropped skill magazines!
+    this.chargeTime = 0;        // Left-Click charged heavy strike timer
+    this._chargeSparkTimer = 0;
     this.moveSerial = 0;        // Increments per started attack for AI reaction tracking
     this.airDodgeUsed = false;  // Allows 1 authentic Rumbleverse mid-air dodge per jump!
     this.emoteCooldown = 0;
@@ -126,6 +131,7 @@ export class Fighter {
     this.shieldMesh = null;
     this.viciousRing = null;
     this.superAura = null;
+    this.chargeAura = null;
     this.dizzyGroup = null;
     this.contactShadow = null;
     this.diveReticle = null;
@@ -338,6 +344,26 @@ export class Fighter {
     this.superAura.add(sCol);
     this.superAura.visible = false;
     this.root.add(this.superAura);
+
+    // 3b. Charged Heavy Strike Power Aura (gold -> fiery orange!)
+    this.chargeAura = new THREE.Group();
+    const cRing = new THREE.Mesh(
+      SHARED_CHARGE_GEO,
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    cRing.rotation.x = Math.PI / 2;
+    cRing.position.y = 0.25;
+    cRing.name = 'charge_ring';
+    this.chargeAura.add(cRing);
+    const cCol = new THREE.Mesh(
+      SHARED_CHARGECOL_GEO,
+      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.22, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    cCol.position.y = 1.0;
+    cCol.name = 'charge_col';
+    this.chargeAura.add(cCol);
+    this.chargeAura.visible = false;
+    this.root.add(this.chargeAura);
 
     // 4. Stamina-Break Dizzy Stars
     this.dizzyGroup = new THREE.Group();
@@ -633,6 +659,76 @@ export class Fighter {
     return true;
   }
 
+  startChargeStrike() {
+    if (!this.canAct() || !this.grounded) return false;
+    this.state = 'charge_strike';
+    this.stateTimer = 0;
+    this.stateDuration = 1.25;
+    this.chargeTime = 0;
+    this._chargeSparkTimer = 0;
+    this.currentMove = null;
+    if (this.isPlayer) this.audio.playChargeHum();
+    return true;
+  }
+
+  releaseChargeStrike(allFighters = null, aimYaw = null) {
+    if (this.state !== 'charge_strike') return false;
+    const ratio = Math.min(1, this.chargeTime / 1.0);
+    this.chargeTime = 0;
+    this.state = 'idle';
+
+    // Quick release falls back cleanly to crisp basic strike combo!
+    if (ratio < 0.22) {
+      return this.startBasicStrike(false, allFighters, aimYaw);
+    }
+
+    const isFull = ratio >= 0.75;
+    const dmg = Math.round(170 + ratio * 155); // 170 -> 325 dmg!
+    const kb = 15 + ratio * 14;                // 15 -> 29 kb!
+    const launchY = 6 + ratio * 6;             // 6 -> 12 launch!
+
+    this.state = 'attack';
+    this.stateTimer = 0;
+    this.stateDuration = 0.56;
+    this.moveSerial++;
+    this.hitTargets.clear();
+    this._aimAndLunge(allFighters, aimYaw, 13.5 + ratio * 7.5);
+
+    this.currentMove = {
+      id: 'charged_chop',
+      name: isFull ? 'MEGA CHARGED STRIKE' : 'Charged Strike',
+      trName: isFull ? '⚡ ŞARJLI YIKIM VURUŞU!' : 'Şarjlı Ağır Vuruş',
+      type: MOVE_TYPE.STRIKE,
+      priority: isFull ? PRIORITY.SPECIAL_STRIKE : PRIORITY.WEAPON_STRIKE,
+      damage: dmg,
+      range: 4.35 + ratio * 0.55,
+      startup: 0.08,
+      active: 0.26,
+      knockback: kb,
+      launchY,
+      wallSplat: true,
+      staminaDrain: 55,
+      anim: 'charged_chop',
+      color: isFull ? '#ff4d00' : '#f59e0b',
+    };
+
+    if (this.isPlayer) {
+      this.audio.playChargedBlast();
+      this.vfx.spawnShockwave(this.pos, isFull ? 0xff4d00 : 0xfacc15, 4.2 + ratio * 3.8, 0.36);
+      this.vfx.spawnHitSparks(
+        this.pos.clone().add(new THREE.Vector3(0, 1.2, 0)),
+        isFull ? 0xff4d00 : 0xfacc15,
+        isFull ? 24 : 14,
+        10
+      );
+      if (isFull) {
+        this.vfx.spawnFloatingText(this.pos, '⚡ TAM ŞARJLI YIKIM!', '#fb923c', true);
+      }
+      this.onCombatEvent?.('charged_blast', { ratio, isFull });
+    }
+    return true;
+  }
+
   startViciousGrab(allFighters = null, aimYaw = null) {
     if (!this.canAct()) return false;
     const isSuper = this.superstarActive;
@@ -853,7 +949,8 @@ export class Fighter {
 
   setBlocking(active) {
     if (!this.alive || this.inBarge || this.skydiving) return;
-    if (active && this.state === 'idle' && this.grounded && this.stamina > 8) {
+    if (active && (this.state === 'idle' || this.state === 'charge_strike') && this.grounded && this.stamina > 8) {
+      this.chargeTime = 0;
       this.state = 'block';
     } else if (!active && this.state === 'block') {
       this.state = 'idle';
@@ -906,7 +1003,7 @@ export class Fighter {
     if (prevMove && prevMove.id !== pickup.moveDef.id) {
       const fwd = this.getForwardVec();
       const dropPos = this.pos.clone().addScaledVector(fwd, 1.35);
-      this.loot.spawnMagazine(dropPos, prevMove);
+      this.loot.spawnMagazine(dropPos, prevMove, this.id);
     }
 
     if (this.isPlayer) {
@@ -919,6 +1016,21 @@ export class Fighter {
   pickupItem(pickup) {
     if (!pickup || pickup.taken) return false;
     if (pickup.kind === 'magazine') {
+      if (!this.isPlayer) {
+        if (this.magPickupCooldown > 0) return false;
+        if (pickup.droppedBy === this.id && performance.now() < pickup.dropIgnoreUntil) return false;
+        if (this.specials[0]?.id === pickup.moveDef.id || this.specials[1]?.id === pickup.moveDef.id) return false;
+        if (this.specials[0] && this.specials[1]) {
+          if (pickup.moveDef.rarity !== 'epic') return false;
+          const nonEpicSlot = this.specials[0].rarity !== 'epic' ? 0 : (this.specials[1].rarity !== 'epic' ? 1 : -1);
+          if (nonEpicSlot === -1) return false;
+          this.magPickupCooldown = 6.0;
+          return this.equipMagazineToSlot(pickup, nonEpicSlot);
+        }
+        const emptySlot = !this.specials[0] ? 0 : 1;
+        this.magPickupCooldown = 6.0;
+        return this.equipMagazineToSlot(pickup, emptySlot);
+      }
       let targetSlot = 0;
       if (!this.specials[0]) targetSlot = 0;
       else if (!this.specials[1] && this.specials[0].id !== pickup.moveDef.id) targetSlot = 1;
@@ -1331,6 +1443,7 @@ export class Fighter {
     this.grounded = false;
 
     const heavy = dmg >= 135 || knockbackVec.length() >= 12;
+    this.chargeTime = 0;
     this.state = heavy ? 'knockdown' : 'stun';
     this.stateTimer = 0;
     this.stateDuration = heavy ? 0.85 : 0.30;
@@ -1460,6 +1573,7 @@ export class Fighter {
     if (this.comboWindow > 0) this.comboWindow = Math.max(0, this.comboWindow - dt);
     if (this.grabCooldown > 0) this.grabCooldown = Math.max(0, this.grabCooldown - dt);
     if (this.grabImmuneTimer > 0) this.grabImmuneTimer = Math.max(0, this.grabImmuneTimer - dt);
+    if (this.magPickupCooldown > 0) this.magPickupCooldown = Math.max(0, this.magPickupCooldown - dt);
     if (this.emoteCooldown > 0) this.emoteCooldown = Math.max(0, this.emoteCooldown - dt);
     if (this.trailTimer > 0) this.trailTimer -= dt;
 
@@ -1630,6 +1744,41 @@ export class Fighter {
       }
       this.vel.x *= Math.max(0, 1 - 12 * dt);
       this.vel.z *= Math.max(0, 1 - 12 * dt);
+    } else if (this.state === 'charge_strike') {
+      this.chargeTime += dt;
+      // Slow purposeful footwork while charging heavy strike (0.42x speed!)
+      const wantMove = inputMove && inputMove.lengthSq() > 0.01;
+      if (wantMove) {
+        const speed = 10.2 * 0.42 * burnMult * superSpeed;
+        const len = Math.hypot(inputMove.x, inputMove.z) || 1;
+        this.vel.x = THREE.MathUtils.lerp(this.vel.x, (inputMove.x / len) * speed, Math.min(1, 10 * dt));
+        this.vel.z = THREE.MathUtils.lerp(this.vel.z, (inputMove.z / len) * speed, Math.min(1, 10 * dt));
+        moveSpeed = Math.hypot(this.vel.x, this.vel.z);
+        const targetYaw = Math.atan2(inputMove.x, inputMove.z);
+        let diff = targetYaw - this.facingYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.facingYaw += diff * Math.min(1, 10 * dt);
+      } else {
+        this.vel.x = THREE.MathUtils.lerp(this.vel.x, 0, Math.min(1, 14 * dt));
+        this.vel.z = THREE.MathUtils.lerp(this.vel.z, 0, Math.min(1, 14 * dt));
+      }
+
+      this._chargeSparkTimer -= dt;
+      if (this._chargeSparkTimer <= 0 && this.isPlayer) {
+        this._chargeSparkTimer = 0.08;
+        const full = this.chargeTime >= 0.75;
+        this.vfx.spawnHitSparks(
+          this.pos.clone().add(new THREE.Vector3(0, 1.05, 0)),
+          full ? 0xff4d00 : 0xfacc15,
+          full ? 6 : 4,
+          4.5
+        );
+      }
+
+      if (this.chargeTime >= 1.25) {
+        this.releaseChargeStrike(allFighters, this.facingYaw);
+      }
     } else if (this.state === 'block') {
       this.vel.x = THREE.MathUtils.lerp(this.vel.x, 0, Math.min(1, 16 * dt));
       this.vel.z = THREE.MathUtils.lerp(this.vel.z, 0, Math.min(1, 16 * dt));
@@ -1845,6 +1994,21 @@ export class Fighter {
       this.superAura.visible = this.superstarActive;
       if (this.superstarActive) this.superAura.rotation.y += dt * 3.5;
     }
+    if (this.chargeAura) {
+      const charging = this.state === 'charge_strike';
+      this.chargeAura.visible = charging;
+      if (charging) {
+        const ratio = Math.min(1, this.chargeTime / 1.0);
+        const pulse = 1.0 + Math.sin(this.chargeTime * 22) * 0.12;
+        const colHex = ratio >= 0.75 ? 0xff4d00 : 0xfacc15;
+        this.chargeAura.rotation.y += dt * (4 + ratio * 8);
+        this.chargeAura.scale.set(0.85 + ratio * 0.45 * pulse, 0.75 + ratio * 0.55, 0.85 + ratio * 0.45 * pulse);
+        this.chargeAura.children.forEach((c) => {
+          c.material.color.setHex(colHex);
+          c.material.opacity = c.name === 'charge_ring' ? 0.65 + ratio * 0.35 : 0.15 + ratio * 0.25;
+        });
+      }
+    }
     if (this.dizzyGroup) {
       this.dizzyGroup.visible = this.state === 'stun' && this.stateDuration > 0.8;
       if (this.dizzyGroup.visible) this.dizzyGroup.rotation.y += dt * 6.5;
@@ -1879,7 +2043,7 @@ export class Fighter {
     // Crisp 3D Speed / Energy Trails during high-velocity moves & Superstar mode!
     if (this.isPlayer && this.trailTimer <= 0) {
       const isDive = this.skydiving || (this.state === 'attack' && this.currentMove?.isAirSlam);
-      const isPowerMove = this.state === 'attack' && (this.currentMove?.anim === 'spear_lunge' || this.currentMove?.anim === 'dolphin_dive' || this.currentMove?.anim === 'atomic_punch' || this.currentMove?.anim === 'uppercut');
+      const isPowerMove = this.state === 'attack' && (this.currentMove?.anim === 'spear_lunge' || this.currentMove?.anim === 'dolphin_dive' || this.currentMove?.anim === 'atomic_punch' || this.currentMove?.anim === 'uppercut' || this.currentMove?.anim === 'charged_chop');
       const isFastAir = !this.grounded && this.vel.y > 14;
       if (isDive) {
         this.vfx.spawnTrailPuff(this.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), this.skydiving ? 0x7dd3fc : 0xf97316, 0.72, 0.30);

@@ -117,6 +117,8 @@ class RumbleverseGame {
 
     this.keys = new Set();
     this.mouseDown = { left: false, right: false };
+    this.leftPressTime = 0;
+    this.leftCharging = false;
     this.clock = new THREE.Clock();
     this.elapsed = 0;
 
@@ -511,6 +513,8 @@ class RumbleverseGame {
       this.fovPunch = -9.5;
     } else if (type === 'heavy_slam') {
       this.fovPunch = data.isSuper ? -11.0 : -7.0;
+    } else if (type === 'charged_blast') {
+      this.fovPunch = data.isFull ? -9.0 : -4.5;
     } else if (type === 'wall_splat') {
       this.comboCount++;
       this.comboDmg += 65;
@@ -610,7 +614,21 @@ class RumbleverseGame {
     });
     window.addEventListener('mouseup', (e) => {
       this.lobbyDragging = false;
-      if (e.button === 0) this.mouseDown.left = false;
+      if (e.button === 0) {
+        if (this.mode === 'playing' && !this.paused && this.player && this.mouseDown.left) {
+          const heldMs = performance.now() - this.leftPressTime;
+          const aimYaw = this.getCameraForwardYaw();
+          if (this.leftCharging || this.player.state === 'charge_strike') {
+            this.player.releaseChargeStrike(this.fighters, aimYaw);
+          } else if (this.leftPressTime > 0 && heldMs < 350) {
+            const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+            this.player.startBasicStrike(sprinting, this.fighters, aimYaw);
+          }
+        }
+        this.mouseDown.left = false;
+        this.leftCharging = false;
+        this.leftPressTime = 0;
+      }
       if (e.button === 2) this.mouseDown.right = false;
     });
 
@@ -645,7 +663,15 @@ class RumbleverseGame {
       const aimYaw = this.getCameraForwardYaw();
       if (e.button === 0) {
         this.mouseDown.left = true;
-        this.player?.startBasicStrike(this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'), this.fighters, aimYaw);
+        const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+        if (this.player && (!this.player.grounded || sprinting || this.player.state === 'attack')) {
+          this.leftPressTime = 0;
+          this.leftCharging = false;
+          this.player.startBasicStrike(sprinting, this.fighters, aimYaw);
+        } else {
+          this.leftPressTime = performance.now();
+          this.leftCharging = false;
+        }
       } else if (e.button === 2) {
         this.mouseDown.right = true;
         this.player?.startViciousGrab(this.fighters, aimYaw);
@@ -998,6 +1024,19 @@ class RumbleverseGame {
 
       if (this.keys.has('KeyJ')) this.camYaw += 2.3 * rawDt;
       if (this.keys.has('KeyL')) this.camYaw -= 2.3 * rawDt;
+
+      // Hold-to-Charge Left-Click Heavy Strike after 150ms hold!
+      if (
+        this.mouseDown.left &&
+        !this.leftCharging &&
+        this.leftPressTime > 0 &&
+        performance.now() - this.leftPressTime >= 150
+      ) {
+        if (this.player.canAct() && this.player.grounded && this.player.state === 'idle') {
+          this.player.startChargeStrike();
+          this.leftCharging = true;
+        }
+      }
 
       this.player.setBlocking(blocking);
       this.player.update(rawDt, moveVec, sprinting, holdClimb, this.fighters, this._onKO, this._onHitStop, this.player.pos);

@@ -113,8 +113,8 @@ export class BotController {
       f.activateSuperstar();
     }
 
-    // Pick up nearby loot
-    const nearPick = this.loot.findNearestPickup(f.pos, 2.6);
+    // Pick up nearby loot (ignore recently dropped own magazines!)
+    const nearPick = this.loot.findNearestPickup(f.pos, 2.6, f.id);
     if (nearPick) f.pickupItem(nearPick);
 
     // Periodic AI decision update
@@ -348,7 +348,7 @@ export class BotController {
     // 3. Early Battle Royale Loot Phase ("ilk bi kasılırsın"): prioritize crates & pods!
     const inLootPhase = matchElapsed < this.diff.lootPhaseSec && (f.pods.length < 4 || !f.specials[0]);
     if (inLootPhase) {
-      const pick = this.loot.findNearestPickup(f.pos, 22);
+      const pick = this.loot.findNearestPickup(f.pos, 22, f.id);
       if (pick) {
         this.targetPickup = pick;
         this.aiState = 'loot';
@@ -392,7 +392,7 @@ export class BotController {
 
     // 5. Loot if not maxed out yet
     if (f.pods.length < 7 || !f.specials[1]) {
-      const pick = this.loot.findNearestPickup(f.pos, 20);
+      const pick = this.loot.findNearestPickup(f.pos, 20, f.id);
       if (pick) { this.targetPickup = pick; this.aiState = 'loot'; return; }
       const crate = this.loot.findNearestCrate(f.pos, 60);
       if (crate && this.world.isInsideRing(crate.pos.x, crate.pos.z)) {

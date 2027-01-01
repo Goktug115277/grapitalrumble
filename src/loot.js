@@ -279,12 +279,15 @@ export class LootManager {
     }
   }
 
-  spawnMagazine(pos, moveDef) {
+  spawnMagazine(pos, moveDef, droppedBy = null) {
     if (!moveDef) return;
-    this._spawnPickup(pos, 'magazine', null, moveDef);
+    this._spawnPickup(pos, 'magazine', null, moveDef, {
+      droppedBy,
+      dropIgnoreUntil: droppedBy ? performance.now() + 4000 : 0,
+    });
   }
 
-  _spawnPickup(pos, kind, itemDef, moveDef) {
+  _spawnPickup(pos, kind, itemDef, moveDef, meta = {}) {
     const grp = new THREE.Group();
     const color = kind === 'magazine'
       ? new THREE.Color(moveDef.color).getHex()
@@ -387,6 +390,8 @@ export class LootManager {
       kind,
       itemDef,
       moveDef,
+      droppedBy: meta.droppedBy || null,
+      dropIgnoreUntil: meta.dropIgnoreUntil || 0,
       taken: false,
       age: Math.random() * 6,
     });
@@ -441,11 +446,13 @@ export class LootManager {
     return best;
   }
 
-  findNearestPickup(pos, maxDist = 3.2) {
+  findNearestPickup(pos, maxDist = 3.2, ignoreFighterId = null) {
     let best = null;
     let bestD2 = maxDist * maxDist;
+    const now = performance.now();
     for (const p of this.pickups) {
       if (p.taken) continue;
+      if (ignoreFighterId && p.droppedBy === ignoreFighterId && now < p.dropIgnoreUntil) continue;
       const dx = p.pos.x - pos.x;
       const dz = p.pos.z - pos.z;
       const dy = Math.abs(p.pos.y - (pos.y + 0.8));

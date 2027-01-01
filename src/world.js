@@ -155,6 +155,7 @@ export class GrapitalWorld {
     this.bargeGroup = null;
     this.blimpGroup = null;
     this.cloudsGroup = null;
+    this.spotlights = [];
     this.staticBatchRoot = new THREE.Group();
     this.culledProps = []; // Distance-culled high-poly street props (lamps, hydrants, benches, barrels)
     this.cullTimer = 0;
@@ -212,6 +213,18 @@ export class GrapitalWorld {
   _addBouncer(b) {
     this.bouncers.push(b);
     this._indexRect(this.bouncerGrid, b, b.x - b.rx - 2, b.x + b.rx + 2, b.z - b.rz - 2, b.z + b.rz + 2);
+  }
+
+  _isClearOfBuildings(x, z, pad = 6) {
+    for (const bf of this.buildingFootprints) {
+      if (
+        Math.abs(x - bf.x) < bf.w / 2 + pad &&
+        Math.abs(z - bf.z) < bf.d / 2 + pad
+      ) {
+        return false;
+      }
+    }
+    return true;
   }
 
   getDistrictAt(x, z) {
@@ -586,6 +599,36 @@ export class GrapitalWorld {
       truss.position.set(cx * 1.22, 7.5, cz * 1.22);
       truss.castShadow = true;
       ringGroup.add(truss);
+      this._addBoxCollider(cx * 1.22, 7.5, cz * 1.22, 0.72, 15.0, 0.72, true, 'arena_truss');
+
+      // Stadium lamp fixture + sweeping volumetric spotlight beam!
+      const isCyan = padCol === 0x2563eb;
+      const beamCol = isCyan ? 0x38bdf8 : 0xfacc15;
+      const lampHead = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.6, 0.8),
+        new THREE.MeshBasicMaterial({ color: beamCol })
+      );
+      lampHead.position.set(cx * 1.22, 15.1, cz * 1.22);
+      ringGroup.add(lampHead);
+
+      const spotPivot = new THREE.Group();
+      spotPivot.position.set(cx * 1.22, 15.0, cz * 1.22);
+      const beamGeo = new THREE.ConeGeometry(5.8, 44, 18, 1, true);
+      beamGeo.translate(0, 22, 0);
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: beamCol,
+        transparent: true,
+        opacity: 0.12,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+      spotPivot.add(beamMesh);
+      const baseYaw = Math.atan2(-cx, -cz);
+      spotPivot.rotation.set(0.32, baseYaw, 0);
+      ringGroup.add(spotPivot);
+      this.spotlights.push({ pivot: spotPivot, baseYaw, phase: isCyan ? Math.PI * 0.5 : 0 });
     }
 
     // Ring Ropes
@@ -822,12 +865,12 @@ export class GrapitalWorld {
         this.rooftops.push(new THREE.Vector3(b.x, highestY + 0.35, b.z));
 
       } else if (b.archetype === 'l_shaped_condo') {
-        // 2. L-SHAPED VIBRANT APARTMENT COMPLEX with Striped Awnings & Wooden Water Tower!
-        const wing1W = b.w, wing1D = b.d * 0.48;
-        const wing2W = b.w * 0.48, wing2D = b.d * 0.56;
-        const w1Z = b.z - b.d * 0.26;
+        // 2. L-SHAPED VIBRANT APARTMENT COMPLEX (flush zero-overlap wings!) with Striped Awnings & Wooden Water Tower!
+        const wing1W = b.w, wing1D = b.d * 0.50;
+        const wing2W = b.w * 0.48, wing2D = b.d * 0.50;
+        const w1Z = b.z - b.d * 0.25;
         const w2X = b.x + (idx % 2 === 0 ? -b.w * 0.26 : b.w * 0.26);
-        const w2Z = b.z + b.d * 0.22;
+        const w2Z = b.z + b.d * 0.25;
         const h2 = Math.max(14, b.h * 0.72);
 
         addFacadeBox(grp, b.x, b.h / 2, w1Z, wing1W, b.h, wing1D, b.style, b.tint, castSh, this.assets.materials.roofTerracotta);
@@ -953,24 +996,26 @@ export class GrapitalWorld {
         this.rooftops.push(new THREE.Vector3(b.x, whH + 0.35, b.z));
 
       } else if (b.archetype === 'bodega_plaza') {
-        // 7. VIBRANT TWIN-COLOR CORNER BODEGA & ROOFTOP PATIO with Striped Awnings & Pergola!
+        // 7. VIBRANT TWIN-COLOR CORNER BODEGA (flush zero-overlap!) & ROOFTOP PATIO with Striped Awnings & Pergola!
         const hA = Math.min(20, b.h);
         const hB = Math.max(11, hA * 0.68);
-        const wA = b.w * 0.56, wB = b.w * 0.46;
+        const wA = b.w * 0.52, wB = b.w * 0.48;
+        const xA = b.x - b.w * 0.24;
+        const xB = b.x + b.w * 0.26;
         const altStyle = b.style === 'rv_coral' ? 'rv_sunny' : b.style === 'rv_sunny' ? 'rv_turquoise' : 'rv_coral';
 
-        addFacadeBox(grp, b.x - b.w * 0.22, hA / 2, b.z, wA, hA, b.d, b.style, 0xffffff, castSh);
-        addFacadeBox(grp, b.x + b.w * 0.26, hB / 2, b.z, wB, hB, b.d * 0.9, altStyle, 0xffffff, false);
+        addFacadeBox(grp, xA, hA / 2, b.z, wA, hA, b.d, b.style, 0xffffff, castSh);
+        addFacadeBox(grp, xB, hB / 2, b.z, wB, hB, b.d * 0.9, altStyle, 0xffffff, false);
 
-        const awA = new THREE.Mesh(new THREE.BoxGeometry(wA + 2.2, 0.85, b.d + 2.6), awMat);
-        awA.position.set(b.x - b.w * 0.22, 4.3, b.z);
+        const awA = new THREE.Mesh(new THREE.BoxGeometry(wA + 0.6, 0.85, b.d + 2.4), awMat);
+        awA.position.set(xA, 4.3, b.z);
         grp.add(awA);
-        const awB = new THREE.Mesh(new THREE.BoxGeometry(wB + 2.2, 0.85, b.d * 0.9 + 2.4), awnings[(idx + 2) % awnings.length]);
-        awB.position.set(b.x + b.w * 0.26, 4.3, b.z);
+        const awB = new THREE.Mesh(new THREE.BoxGeometry(wB + 0.6, 0.85, b.d * 0.9 + 2.4), awnings[(idx + 2) % awnings.length]);
+        awB.position.set(xB, 4.3, b.z);
         grp.add(awB);
 
         // Wooden Rooftop Patio Pergola on the lower roof!
-        const pgX = b.x + b.w * 0.26;
+        const pgX = xB;
         for (const [px, pz] of [[-2.6, -2.6], [2.6, -2.6], [2.6, 2.6], [-2.6, 2.6]]) {
           const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.2, 0.32), woodMat);
           col.position.set(pgX + px, hB + 1.6, b.z + pz);
@@ -980,10 +1025,10 @@ export class GrapitalWorld {
         canopy.position.set(pgX, hB + 3.25, b.z);
         grp.add(canopy);
 
-        this._addBoxCollider(b.x - b.w * 0.22, hA / 2, b.z, wA, hA, b.d, true, 'building');
-        this._addBoxCollider(b.x + b.w * 0.26, hB / 2, b.z, wB, hB, b.d * 0.9, true, 'building');
+        this._addBoxCollider(xA, hA / 2, b.z, wA, hA, b.d, true, 'building');
+        this._addBoxCollider(xB, hB / 2, b.z, wB, hB, b.d * 0.9, true, 'building');
         highestY = hA;
-        this.rooftops.push(new THREE.Vector3(b.x - b.w * 0.22, hA + 0.35, b.z));
+        this.rooftops.push(new THREE.Vector3(xA, hA + 0.35, b.z));
         this.rooftops.push(new THREE.Vector3(pgX, hB + 0.35, b.z));
 
       } else {
@@ -1083,17 +1128,21 @@ export class GrapitalWorld {
         glass.position.set(0, brY + 1.65, sz);
         bg.add(glass);
       }
-      // Support steel arches landing on sidewalks at +/- 29m
+      // Support steel arches landing on sidewalks at +/- 29m (with real colliders!)
+      const cosR = Math.cos(br.rot), sinR = Math.sin(br.rot);
+      const isNS = Math.abs(sinR) > 0.5;
       for (const sx of [-29, 29]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(2.6, brY, brW - 1.2), this.assets.materials.darkMetal);
         leg.position.set(sx, brY / 2, 0);
         bg.add(leg);
+        const wx = br.x + sx * cosR;
+        const wz = br.z - sx * sinR;
+        this._addBoxCollider(wx, brY / 2, wz, isNS ? brW - 1.2 : 2.6, brY, isNS ? 2.6 : brW - 1.2, true, 'skybridge_leg');
       }
       bg.position.set(br.x, 0, br.z);
       bg.rotation.y = br.rot;
       this.staticBatchRoot.add(bg);
 
-      const isNS = Math.abs(Math.sin(br.rot)) > 0.5;
       this._addBoxCollider(br.x, brY, br.z, isNS ? brW : span, 1.4, isNS ? span : brW, true, 'skybridge');
       this.rooftops.push(new THREE.Vector3(br.x, brY + 0.85, br.z));
     }
@@ -1108,20 +1157,22 @@ export class GrapitalWorld {
     medianPositions.forEach((d, idx) => {
       // North-South & East-West boulevard planter strips on outer road edges (keeps center driving lane wide!)
       for (const side of [-22, 22]) {
-        // N-S planter
+        // N-S planter (with collider)
         const m1 = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.55, 22), curbMat);
         m1.position.set(side, 0.28, d);
         this.staticBatchRoot.add(m1);
         const g1 = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.25, 21), grassMat);
         g1.position.set(side, 0.55, d);
         this.staticBatchRoot.add(g1);
-        // E-W planter
+        this._addBoxCollider(side, 0.35, d, 3.4, 0.7, 22, true, 'median');
+        // E-W planter (with collider)
         const m2 = new THREE.Mesh(new THREE.BoxGeometry(22, 0.55, 3.4), curbMat);
         m2.position.set(d, 0.28, side);
         this.staticBatchRoot.add(m2);
         const g2 = new THREE.Mesh(new THREE.BoxGeometry(21, 0.25, 2.8), grassMat);
         g2.position.set(d, 0.55, side);
         this.staticBatchRoot.add(g2);
+        this._addBoxCollider(d, 0.35, side, 22, 0.7, 3.4, true, 'median');
 
         // Festive tall boulevard pennant poles (shared banner materials for static batching!)
         const bMat = bannerMats[(idx + (side > 0 ? 1 : 0)) % bannerMats.length];
@@ -1145,6 +1196,7 @@ export class GrapitalWorld {
     ];
     const cartCols = [0xef4444, 0x0ea5e9, 0xf59e0b, 0x10b981];
     cartSpots.forEach(([cx, cz], i) => {
+      if (!this._isClearOfBuildings(cx, cz, 4.5)) return;
       const cg = new THREE.Group();
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(3.2, 1.5, 1.8),
@@ -1259,6 +1311,7 @@ export class GrapitalWorld {
       [-80, -460, 0], [80, -460, 0],
     ];
     containers.forEach(([x, z, rot], i) => {
+      if (!this._isClearOfBuildings(x, z, 7.0)) return;
       const stacked = rot > 3;
       const y = stacked ? 5.6 : 1.9;
       const r = stacked ? 0 : rot;
@@ -1278,6 +1331,7 @@ export class GrapitalWorld {
     // Yellow Construction Tower Cranes in Metro Construction Yard (North!)
     const craneMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45, metalness: 0.5 });
     for (const [cx, cz, ry] of [[-70, -410, 0.5], [75, -445, -0.8]]) {
+      if (!this._isClearOfBuildings(cx, cz, 5.5)) continue;
       const cg = new THREE.Group();
       const mast = new THREE.Mesh(new THREE.BoxGeometry(3.2, 62, 3.2), craneMat);
       mast.position.y = 31;
@@ -1561,13 +1615,14 @@ export class GrapitalWorld {
 
     // High-poly GLTF street props kept individually distance-culled (never merged world-wide!)
     // Cuts ~3.7 MILLION offscreen street-lamp & hydrant triangles down to only the ~4 visible near you!
-    const placeProp = (key, spots, targetHeight, maxDist = 130) => {
+    const placeProp = (key, spots, targetHeight, maxDist = 130, colliderSpec = null) => {
       const gltf = this.assets.models[key];
       if (!gltf) return;
       const box = new THREE.Box3().setFromObject(gltf.scene);
       const scale = targetHeight / Math.max(0.01, box.getSize(new THREE.Vector3()).y);
       const yOffset = -box.min.y * scale;
       for (const s of spots) {
+        if (!this._isClearOfBuildings(s.x, s.z, colliderSpec ? 2.8 : 2.0)) continue;
         const clone = gltf.scene.clone(true);
         clone.traverse((o) => {
           if (o.isMesh) {
@@ -1583,6 +1638,13 @@ export class GrapitalWorld {
         clone.rotation.y = s.rot || 0;
         this.scene.add(clone);
         this.culledProps.push({ mesh: clone, x: s.x, z: s.z, maxD2: maxDist * maxDist });
+        if (colliderSpec) {
+          const rot = s.rot || 0;
+          const isEW = Math.abs(Math.sin(rot)) > 0.5;
+          const cw = isEW ? colliderSpec.d : colliderSpec.w;
+          const cd = isEW ? colliderSpec.w : colliderSpec.d;
+          this._addBoxCollider(s.x, (s.y || 0.12) + colliderSpec.h / 2, s.z, cw, colliderSpec.h, cd, false, key);
+        }
       }
     };
 
@@ -1597,22 +1659,22 @@ export class GrapitalWorld {
     }
     placeProp('street_lamp', lampSpots, 6.8, 140);
 
-    // Park Benches around Grapital Park fountain & Central Plaza
+    // Park Benches around Grapital Park fountain & Central Plaza (with colliders!)
     placeProp('bench', [
       { x: -230, z: 235, rot: -Math.PI / 2 }, { x: -260, z: 235, rot: Math.PI / 2 },
       { x: -245, z: 220, rot: 0 }, { x: -245, z: 250, rot: Math.PI },
       { x: -34, z: -18, rot: 0.8 }, { x: 34, z: 18, rot: -2.3 },
-    ], 1.05, 95);
+    ], 1.05, 95, { w: 2.0, h: 1.0, d: 0.9 });
 
-    // Fire Hydrants & Industrial Barrels
+    // Fire Hydrants & Industrial Barrels (with colliders!)
     placeProp('fire_hydrant', [
       { x: -24, z: -56 }, { x: 24, z: -56 }, { x: -24, z: 56 }, { x: 24, z: 56 },
       { x: -180, z: -24 }, { x: 180, z: 24 },
-    ], 1.05, 85);
+    ], 1.05, 85, { w: 0.72, h: 1.1, d: 0.72 });
     placeProp('barrel', [
       { x: 238, z: 416 }, { x: 240, z: 417 }, { x: 350, z: 286 },
       { x: -40, z: -425 }, { x: 40, z: -425 },
-    ], 1.15, 95);
+    ], 1.15, 95, { w: 0.85, h: 1.15, d: 0.85 });
   }
 
   _buildBattleBarge() {
@@ -1758,6 +1820,12 @@ export class GrapitalWorld {
     }
     if (this.cloudsGroup) {
       this.cloudsGroup.rotation.y = elapsed * 0.0045;
+    }
+    if (this.spotlights.length > 0) {
+      for (const sp of this.spotlights) {
+        sp.pivot.rotation.y = sp.baseYaw + Math.sin(elapsed * 0.55 + sp.phase) * 0.45;
+        sp.pivot.rotation.x = 0.28 + Math.cos(elapsed * 0.38 + sp.phase) * 0.12;
+      }
     }
 
     // Distance-cull distant parked cars, lamps, hydrants & carts every 0.25s without touching visuals in view!

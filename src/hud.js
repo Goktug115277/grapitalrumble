@@ -16,6 +16,9 @@ export class HUDManager {
       ringWarning: document.getElementById('ring-warning'),
       ringCountdown: document.getElementById('ring-countdown'),
       interactPrompt: document.getElementById('interact-prompt'),
+      chargeBarWrap: document.getElementById('charge-bar-wrap'),
+      chargeBarLabel: document.getElementById('charge-bar-label'),
+      chargeBarFill: document.getElementById('charge-bar-fill'),
       pointerHint: document.getElementById('pointer-hint'),
       districtBanner: document.getElementById('district-banner'),
       compassDir: document.getElementById('compass-dir'),
@@ -531,6 +534,25 @@ export class HUDManager {
         this._setHTML('interactPrompt', this.el.interactPrompt, `<span class="keycap">F</span> ${label}`);
       } else {
         this.el.interactPrompt.classList.add('hidden');
+      }
+    }
+
+    // 10. Left-Click Charged Heavy Strike Power Bar!
+    if (this.el.chargeBarWrap) {
+      const charging = player.alive && player.state === 'charge_strike';
+      this.el.chargeBarWrap.classList.toggle('hidden', !charging);
+      if (charging) {
+        const ratio = Math.min(1, player.chargeTime / 1.0);
+        const pct = Math.round(ratio * 100);
+        const isFull = ratio >= 0.75;
+        this.el.chargeBarWrap.classList.toggle('full', isFull);
+        this._setText('chargeLbl', this.el.chargeBarLabel, isFull ? `🔥 TAM ŞARJ! %${pct} — BIRAK!` : `⚡ ŞARJLI VURUŞ %${pct}`);
+        if (this.el.chargeBarFill) {
+          this.el.chargeBarFill.style.width = `${pct}%`;
+          this.el.chargeBarFill.style.background = isFull
+            ? 'linear-gradient(90deg, #f97316, #ef4444, #fde047)'
+            : 'linear-gradient(90deg, #eab308, #facc15, #fb923c)';
+        }
       }
     }
 
