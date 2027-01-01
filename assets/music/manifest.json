@@ -1,0 +1,6 @@
+{
+  "lobby": "./assets/music/lobby.mp3",
+  "barge": "./assets/music/barge.mp3",
+  "battle": "./assets/music/battle.mp3",
+  "final": "./assets/music/final.mp3"
+}

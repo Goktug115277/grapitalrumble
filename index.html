@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GRAPITAL RUMBLE — 3D Brawler Battle Royale</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="fx-speedlines"></div>
+  <div id="fx-superstar"></div>
+  <div id="fx-vignette"></div>
+  <div id="vfx-overlay"></div>
+
+  <!-- Loading Screen -->
+  <div id="loading-screen">
+    <div class="load-logo">GRAPITAL RUMBLE</div>
+    <div class="load-bar"><div id="load-bar-fill"></div></div>
+    <div id="load-text">1.36 km Grapital City &amp; 3D Modeller Yükleniyor...</div>
+  </div>
+
+  <!-- Authentic Rumbleverse Full-Screen Live 3D Battle Barge Lobby -->
+  <div id="rv-lobby" class="hidden">
+    <header class="rv-topbar">
+      <div class="rv-brand">
+        <span class="rv-logo-text">GRAPITAL RUMBLE</span>
+        <span class="rv-season-tag">SEZON 1 · BATTLE ROYALE</span>
+      </div>
+
+      <nav class="rv-nav">
+        <button class="nav-tab active" data-tab="play">OYNA</button>
+        <button class="nav-tab" data-tab="locker">DOLAP</button>
+        <button class="nav-tab" data-tab="moves">HAREKETLER</button>
+        <button class="nav-tab" data-tab="settings">AYARLAR</button>
+      </nav>
+
+      <div class="rv-top-right">
+        <button id="btn-fullscreen" class="btn-sound" title="Tam Ekran (F11)">⛶ TAM EKRAN</button>
+        <button id="btn-mute" class="btn-sound">🔊 SES AÇIK</button>
+      </div>
+    </header>
+
+    <!-- TAB 1: OYNA (Center 100% Open for Live 3D Hero on Battle Barge!) -->
+    <section id="tab-play" class="tab-panel">
+      <div class="play-left-badge">
+        <div class="pl-season">ŞAMPİYONA LİGİ · GRAPITAL CITY (1.36 KM)</div>
+        <div id="lobby-hero-name">KOMANDO KAYA</div>
+        <div id="lobby-hero-role">Zırhlı Ağır Sıklet · Şampiyon Altın</div>
+        <div id="career-stats" class="career-strip">🏆 0 Galibiyet · ⚡ 0 K.O. · 💥 En İyi: 0</div>
+        <div class="pl-actions-row">
+          <button id="btn-lobby-emote" class="opt-btn emote-btn">💪 POZ VER</button>
+        </div>
+        <div class="pl-drag-hint">🖱️ Karakteri 360° döndürmek için ekrana sürükle</div>
+      </div>
+
+      <div class="play-right-dock">
+        <div class="dock-banner">
+          <img src="./assets/textures/custom/billboard_rumble.jpg" alt="Grapital Rumble" />
+        </div>
+
+        <div>
+          <div class="menu-group-label">Oyun Modu</div>
+          <div class="option-row">
+            <button class="opt-btn mode-btn active" data-mode="solo">🏆 SOLO BATTLE ROYALE</button>
+            <button class="opt-btn mode-btn" data-mode="playground">🏋️ EĞİTİM</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="menu-group-label">Dövüşçü Sayısı</div>
+          <div class="option-row">
+            <button class="opt-btn bot-btn" data-bots="19">20 Kişi</button>
+            <button class="opt-btn bot-btn active" data-bots="29">30 Kişi</button>
+            <button class="opt-btn bot-btn" data-bots="39">40 Kişi</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="menu-group-label">Bot Zorluğu</div>
+          <div class="option-row">
+            <button class="opt-btn diff-btn" data-diff="easy">Kolay</button>
+            <button class="opt-btn diff-btn active" data-diff="normal">Normal</button>
+            <button class="opt-btn diff-btn" data-diff="hard">Zor</button>
+            <button class="opt-btn diff-btn ultra-btn" data-diff="ultra">🔥 Ultra</button>
+          </div>
+        </div>
+
+        <button id="btn-play" class="btn-rv-play">🔥 MAÇA GİR (OYNA)</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: DOLAP (Live 3D Character & Outfit Customization!) -->
+    <section id="tab-locker" class="tab-panel hidden">
+      <div class="locker-sidebar">
+        <div class="panel-heading">👕 DOLAP &amp; GÜREŞÇİ ÖZELLEŞTİRME</div>
+        <div>
+          <div class="menu-group-label">Dövüşçü Seç (3 Gerçekçi 3D İnsan Modeli)</div>
+          <div id="locker-models" class="locker-grid"></div>
+        </div>
+        <div>
+          <div class="menu-group-label">Kostüm, Eldiven &amp; Şampiyonluk Kemeri</div>
+          <div id="locker-outfits" class="swatch-grid"></div>
+        </div>
+        <div class="pl-drag-hint">🖱️ Sağdaki 3D karakterini fareyle sürükleyerek her açıdan inceleyebilirsin.</div>
+      </div>
+    </section>
+
+    <!-- TAB 3: HAREKETLER (Rumbleverse Priority System & All 8 Special Moves) -->
+    <section id="tab-moves" class="tab-panel hidden">
+      <div class="center-panel">
+        <div class="panel-heading">🥊 RUMBLE ÖNCELİK SİSTEMİ &amp; ÖZEL HAREKETLER</div>
+        <div class="priority-bar">
+          <span style="color:#94a3b8">ÜSTÜNLÜK SIRASI:</span>
+          <span class="pb-pill" style="background:#facc15;">★ SÜPER SUPLEX</span> ›
+          <span class="pb-pill" style="background:#a855f7;color:#fff;">APARKAT</span> ›
+          <span class="pb-pill" style="background:#38bdf8;">ÖZEL VURUŞ</span> ›
+          <span class="pb-pill" style="background:#f59e0b;">SİLAH</span> ›
+          <span class="pb-pill" style="background:#e2e8f0;">TEMEL VURUŞ</span> ›
+          <span class="pb-pill" style="background:#ef4444;color:#fff;">BLOK KIRAN KAPMA</span> ›
+          <span class="pb-pill" style="background:#64748b;color:#fff;">BLOK KALKANI</span>
+        </div>
+        <div style="font-size:13.5px; color:#cbd5e1;">
+          <b>İpucu:</b> Maça boş Q/E slotlarıyla inersin — önce sandıkları kırıp <b>Protein Tozları</b> içerek can/güç/enerji kas ve <b>Özel Hareket Dergileri</b> topla! Kırmızı parlayan <b>Blok Kıran Kapmalar</b> (Sağ Tık) blok tutan rakipleri deler geçer.
+        </div>
+        <div id="moves-guide-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: AYARLAR -->
+    <section id="tab-settings" class="tab-panel hidden">
+      <div class="center-panel">
+        <div class="panel-heading">⚙️ GRAFİK, SES VE KONTROL AYARLARI</div>
+        <div class="settings-row">
+          <div><b>Grafik Kalitesi</b><div style="font-size:12px;color:#94a3b8;">PBR Dokular + Dinamik Gölge + HDRI + Bloom</div></div>
+          <div class="option-row" style="width:260px;">
+            <button class="opt-btn gfx-btn" data-gfx="medium">Orta</button>
+            <button class="opt-btn gfx-btn active" data-gfx="high">Yüksek</button>
+            <button class="opt-btn gfx-btn" data-gfx="ultra">Ultra</button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div><b>Müzik Sesi (Resmi Rumbleverse OST)</b></div>
+          <input id="slider-music" type="range" min="0" max="1" step="0.05" value="0.42" />
+        </div>
+        <div class="settings-row">
+          <div><b>Efekt Sesi (Dövüş, Ring Zili &amp; Seyirci)</b></div>
+          <input id="slider-sfx" type="range" min="0" max="1" step="0.05" value="0.72" />
+        </div>
+        <div class="settings-row">
+          <div><b>Fare Hassasiyeti</b></div>
+          <input id="slider-sens" type="range" min="0.001" max="0.006" step="0.0003" value="0.0028" />
+        </div>
+        <div class="settings-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+          <div><b>🎵 Oyun Müzikleri (Otomatik Yüklü — İstediğin Slotu Değiştirebilirsin)</b>
+            <div style="font-size:12px;color:#94a3b8;"><code>assets/music/</code> içindeki 4 resmi parça (<code>lobby.mp3</code>, <code>barge.mp3</code>, <code>battle.mp3</code>, <code>final.mp3</code>) otomatik çalar. İstersen butonlara tıklayıp yerlerini değiştirebilirsin.</div>
+          </div>
+          <div class="option-row" style="flex-wrap:wrap;">
+            <label class="opt-btn" style="text-align:center;">🎵 Lobi Müziği<input type="file" accept="audio/*" class="music-file-input hidden" data-slot="lobby" /></label>
+            <label class="opt-btn" style="text-align:center;">💣 Gemi Müziği<input type="file" accept="audio/*" class="music-file-input hidden" data-slot="barge" /></label>
+            <label class="opt-btn" style="text-align:center;">🥊 Maç Müziği<input type="file" accept="audio/*" class="music-file-input hidden" data-slot="battle" /></label>
+            <label class="opt-btn" style="text-align:center;">🔥 Final Müziği<input type="file" accept="audio/*" class="music-file-input hidden" data-slot="final" /></label>
+          </div>
+        </div>
+        <div class="controls-full">
+          <div><b>W A S D</b> — Hareket &nbsp;|&nbsp; <b>Shift</b> — Koş / Uçan Tekme &nbsp;|&nbsp; <b>J / L</b> — Yedek Kamera Dönüşü</div>
+          <div><b>Sol Tık</b> — 3'lü Kombo (Otomatik Hedef Kilitli!) · Havada: <b>Gökyüzü Dirseği!</b></div>
+          <div><b>Sağ Tık</b> — Kırmızı <b>Blok Kıran Kapma / Suplex</b> (Süperstar'da <b>Süperstar Suplex!</b>)</div>
+          <div><b>Q / E</b> — Özel Hareketler &nbsp;|&nbsp; <b>C / Ctrl</b> — Blok Kalkanı &nbsp;|&nbsp; <b>V</b> — Takla</div>
+          <div><b>Space</b> — Zıpla / Duvara Yaslanıp Basılı Tut = <b>Gökdelene Tırman!</b></div>
+          <div><b>V</b> — Takla (Havada: <b>Air-Dodge!</b>) &nbsp;|&nbsp; <b>T</b> — Şampiyon Pozu &nbsp;|&nbsp; <b>Tab</b> — Tam Ekran Harita</div>
+          <div><b>F</b> — Eşya / Kitap Al (Q-E Seç) &nbsp;|&nbsp; <b>1-4</b> — Tavuk Ye &nbsp;|&nbsp; <b>G</b> — Süperstar &nbsp;|&nbsp; <b>M</b> — Ses</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Battle Barge Cannon Aiming Bar -->
+  <div id="cannon-overlay" class="hidden">
+    <div class="cannon-title">💣 SAVAŞ GEMİSİ TOPU — 8 BÖLGEDEN İNİŞ NOKTANI SEÇ</div>
+    <div id="cannon-target-district">HEDEF BÖLGE: GRAPITAL ARENA</div>
+    <div class="cannon-desc">Fare veya <b>WASD</b> ile istediğin bölgeye nişan al — <b>SOL TIK / SPACE</b> ile ateşle!</div>
+    <button id="btn-fire-cannon" class="btn-rv-play">🔥 TOPU ATEŞLE!</button>
+  </div>
+
+  <!-- In-Game Broadcast HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-compass">
+      <span id="compass-dir">K · 0°</span>
+      <span style="color:#475569;">|</span>
+      <span id="compass-district">GRAPITAL ARENA</span>
+    </div>
+
+    <div id="district-banner" class="hidden">📍 GRAPITAL ARENA</div>
+    <div id="announcer-banner" class="hidden">
+      <div id="announcer-title">💥 NAKAVT!</div>
+      <div id="announcer-sub">SÜPER VURUŞ!</div>
+    </div>
+
+    <!-- Top-Center Enemy Target Focus Bar -->
+    <div id="target-focus" class="hidden">
+      <div class="tf-top">
+        <span id="tf-name">EL TIGRE</span>
+        <span id="tf-hp-num">2200 / 2200</span>
+      </div>
+      <div class="tf-bar-track"><div id="tf-hp-fill"></div></div>
+    </div>
+
+    <!-- Live Rumbleverse Combo Counter -->
+    <div id="combo-widget" class="hidden">
+      <div id="combo-count">3x</div>
+      <div class="combo-lbl">SÜPER KOMBO!</div>
+      <div id="combo-dmg">+420 HASAR</div>
+    </div>
+
+    <!-- Full-Screen Tactical Map Overlay (Tab key!) -->
+    <div id="tac-map-overlay" class="hidden">
+      <div class="tac-map-card">
+        <div class="tac-map-head">
+          <span>🗺️ GRAPITAL CITY — TAKTİK ADA HARİTASI</span>
+          <span style="color:#94a3b8;font-size:13px;">Kapatmak için <b>TAB</b> veya <b>ESC</b></span>
+        </div>
+        <canvas id="tacmap-canvas" width="520" height="520"></canvas>
+        <div class="tac-legend">
+          <span>🔵 Sen</span>
+          <span>🔴 Rakipler</span>
+          <span>📦 Altın Hava Yardımı</span>
+          <span>🟨 Altın Sandıklar</span>
+          <span>⭕ Güvenli Alan</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="pointer-hint" class="hidden">🖱️ Kamerayı kilitlemek için ekrana tıkla · <b>TAB</b> Harita · <b>T</b> Poz · <b>ESC</b> Duraklat</div>
+
+    <div id="ring-warning" class="hidden">
+      <div class="rw-title">⚠️ RİNG DIŞINDASIN! HEMEN İÇERİ DÖN!</div>
+      <div id="ring-countdown">10.0</div>
+    </div>
+
+    <div class="hud-top-left">
+      <div id="kill-feed"></div>
+      <div id="perks-row"></div>
+    </div>
+
+    <div class="hud-top-right">
+      <div class="match-stats-bar">
+        <div class="stat-chip">
+          <div class="sc-val" id="alive-count">30</div>
+          <div class="sc-lbl">KALAN</div>
+        </div>
+        <div class="stat-chip">
+          <div class="sc-val" id="ko-count">0</div>
+          <div class="sc-lbl">K.O.</div>
+        </div>
+        <div class="stat-chip">
+          <div class="sc-val" id="dmg-count">0</div>
+          <div class="sc-lbl">HASAR</div>
+        </div>
+      </div>
+      <div class="minimap-wrap">
+        <canvas id="minimap-canvas" width="176" height="176"></canvas>
+      </div>
+      <div id="ring-status">⏱️ FAZ 1 KAPANMA: 55s</div>
+    </div>
+
+    <div id="interact-prompt" class="hidden"></div>
+
+    <!-- Skill Magazine Q / E Slot Picker Modal -->
+    <div id="slot-picker" class="hidden">
+      <div class="sp-header">
+        <span class="sp-title">📖 BECERİ KİTABI — SLOT SEÇ</span>
+        <span id="sp-new-badge" class="spec-tag">ÖZEL VURUŞ</span>
+      </div>
+      <div id="sp-new-name" class="sp-new-name">Süper Aparkat</div>
+      <div id="sp-new-desc" class="sp-new-desc">En yüksek öncelikli vuruş!</div>
+      <div id="sp-new-stats" class="sp-new-stats">Hasar: 215 · Enerji: 22 · Öncelik: 6</div>
+      <div class="sp-choices">
+        <button id="btn-slot-q" class="sp-choice-btn">
+          <div class="sp-c-top"><span class="keycap">Q</span><span class="sp-c-hint">SOL SLOT</span></div>
+          <div id="sp-cur-q" class="sp-c-cur">BOŞ SLOT</div>
+        </button>
+        <button id="btn-slot-e" class="sp-choice-btn">
+          <div class="sp-c-top"><span class="keycap">E</span><span class="sp-c-hint">SAĞ SLOT</span></div>
+          <div id="sp-cur-e" class="sp-c-cur">BOŞ SLOT</div>
+        </button>
+      </div>
+      <div class="sp-footer">
+        <span><b>Q</b> veya <b>E</b> tuşuna bas — eski kitap yere düşer</span>
+        <button id="btn-slot-cancel" class="sp-cancel-btn">İptal [ESC]</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom-left">
+      <div id="super-hint" class="superstar-box">
+        <div id="super-text">★ SÜPERSTAR 0%</div>
+        <div class="super-bar-track"><div id="super-fill"></div></div>
+      </div>
+      <div class="vitals-card">
+        <div class="bar-row">
+          <div id="hp-fill"></div>
+          <div id="hp-text">2200 / 2200</div>
+        </div>
+        <div class="stam-track"><div id="stam-fill"></div></div>
+        <div class="pods-header">
+          <span>PROTEİN TOZLARI (0-10)</span>
+          <span id="pods-summary">🧪0 💪0 ⚡0</span>
+        </div>
+        <div id="pods-row"></div>
+      </div>
+    </div>
+
+    <div class="hud-bottom-right">
+      <div class="combat-badges-row">
+        <div id="grab-cd-badge" class="grab-cd-pill ready">🔴 SAĞ TIK KAPMA: HAZIR</div>
+        <div id="weapon-badge" class="hidden"></div>
+      </div>
+      <div class="specials-row">
+        <div class="spec-card" id="spec-q-card">
+          <div class="spec-top">
+            <span class="keycap">Q</span>
+            <span class="spec-tag" id="spec-q-tag">BOŞ</span>
+          </div>
+          <div class="spec-name" id="spec-q-name">Sandık Kır / Dergi Bul</div>
+        </div>
+        <div class="spec-card" id="spec-e-card">
+          <div class="spec-top">
+            <span class="keycap">E</span>
+            <span class="spec-tag" id="spec-e-tag">BOŞ</span>
+          </div>
+          <div class="spec-name" id="spec-e-name">Sandık Kır / Dergi Bul</div>
+        </div>
+      </div>
+      <div id="pockets-row"></div>
+    </div>
+  </div>
+
+  <!-- Pause Modal -->
+  <div id="pause-modal" class="hidden">
+    <div class="modal-box">
+      <h2 style="font-size: 30px; font-weight: 900; font-style: italic; color: #facc15;">⏸️ MAÇ DURAKLATILDI</h2>
+      <div class="controls-full">
+        <div><b>W A S D</b> — Hareket &nbsp;|&nbsp; <b>Shift</b> — Koş / Uçan Tekme</div>
+        <div><b>Sol Tık</b> — 3'lü Kombo (Hedef Kilitli!) · Havada: <b>Gökyüzü Dirseği</b></div>
+        <div><b>Sağ Tık</b> — Kırmızı Blok Kıran Kapma (Suplex)</div>
+        <div><b>Q / E</b> — Özel Hareketler &nbsp;|&nbsp; <b>C / Ctrl</b> — Blok Kalkanı</div>
+        <div><b>Space</b> — Zıpla / Duvara Yaslanıp Basılı Tut = <b>Tırman!</b></div>
+        <div><b>V</b> — Takla / Havada Air-Dodge &nbsp;|&nbsp; <b>T</b> — Poz &nbsp;|&nbsp; <b>Tab</b> — Harita</div>
+        <div><b>F</b> — Eşya/Kitap (Q-E Seç) &nbsp;|&nbsp; <b>1-4</b> — Tavuk Ye &nbsp;|&nbsp; <b>G</b> — Süperstar</div>
+      </div>
+      <button id="btn-resume" class="btn-rv-play">▶ DEVAM ET</button>
+      <button id="btn-pause-menu" class="btn-secondary">🏠 LOBİYE DÖN</button>
+    </div>
+  </div>
+
+  <!-- Rumbler Report (Victory / KO Summary Screen) -->
+  <div id="end-screen" class="hidden">
+    <div class="modal-box">
+      <div style="font-size:12px; letter-spacing:2px; font-weight:900; color:#38bdf8;">RUMBLER RAPORU</div>
+      <div id="end-banner" class="end-banner victory">🏆 ŞAMPİYON ROYALE!</div>
+      <div id="end-sub" style="color: #cbd5e1; font-size: 15px;"></div>
+      <div class="end-grid">
+        <div class="end-stat"><div class="es-val" id="end-rank">#1 / 30</div><div class="es-lbl">SIRALAMA</div></div>
+        <div class="end-stat"><div class="es-val" id="end-kos">0</div><div class="es-lbl">TOPLAM K.O.</div></div>
+        <div class="end-stat"><div class="es-val" id="end-dmg">0</div><div class="es-lbl">VERİLEN HASAR</div></div>
+        <div class="end-stat"><div class="es-val" id="end-pods">0 / 10</div><div class="es-lbl">PROTEİN TOZU</div></div>
+        <div class="end-stat"><div class="es-val" id="end-time">0:00</div><div class="es-lbl">HAYATTA KALMA</div></div>
+        <div class="end-stat"><div class="es-val" style="color:#facc15;">+450</div><div class="es-lbl">ŞÖHRET XP</div></div>
+      </div>
+      <button id="btn-rematch" class="btn-rv-play">🔥 YENİ MAÇ BAŞLAT</button>
+      <button id="btn-back-menu" class="btn-secondary">🏠 LOBİYE DÖN</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

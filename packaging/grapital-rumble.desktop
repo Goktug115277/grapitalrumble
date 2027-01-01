@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Grapital Rumble
+GenericName=3D Brawler Battle Royale
+Comment=Rumbleverse-style 3D Brawler Battle Royale in Grapital City
+Exec=/usr/bin/grapital-rumble
+Icon=grapital-rumble
+Terminal=false
+Categories=Game;ActionGame;
+StartupNotify=true
+StartupWMClass=grapital-rumble
+Keywords=rumbleverse;grapital;brawler;battle royale;3d;game;

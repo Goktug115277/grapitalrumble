@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+dist/
+*.rpm
+.DS_Store
+node_modules/
+.vercel/
