@@ -66,16 +66,23 @@ class RumbleverseGame {
     this.world = null;
     this.loot = null;
 
-    // Career Persistence & Locker Config
+    // Career Persistence & Locker Config (restores ALL saved settings, nick, character & stats!)
     this.career = this._loadCareer();
     this.mode = 'loading'; // 'loading' | 'menu' | 'cannon' | 'playing' | 'ended'
     this.activeTab = 'play'; // 'play' | 'locker' | 'moves' | 'settings'
-    this.gameMode = 'solo';  // 'solo' | 'playground'
-    this.botDifficulty = 'normal';
-    this.selectedBotCount = 30; // Exact enemy bot count (20 / 30 / 40 / 60 / 80)!
+    this.gameMode = this.career.gameMode || 'solo';  // 'solo' | 'playground'
+    this.botDifficulty = this.career.botDifficulty || 'normal';
+    this.selectedBotCount = [20, 30, 40, 60, 80].includes(this.career.botCount) ? this.career.botCount : 30;
+    this.quality = ['medium', 'high', 'ultra'].includes(this.career.quality) ? this.career.quality : 'high';
+    this.mouseSens = typeof this.career.mouseSens === 'number' ? this.career.mouseSens : 0.0028;
     this.selectedModelId = this.career.modelId || 'Soldier';
     this.selectedOutfit = LOCKER_OUTFITS.find((o) => o.id === this.career.outfitId) || LOCKER_OUTFITS[0];
-    this.myNick = this.career.nick || 'OYUNCU';
+    this.myNick = (this.career.nick || 'OYUNCU').trim().slice(0, 14) || 'OYUNCU';
+
+    // Restore saved audio preferences immediately
+    this.audio.setMusicVolume(typeof this.career.musicVolume === 'number' ? this.career.musicVolume : 0.42);
+    this.audio.setSfxVolume(typeof this.career.sfxVolume === 'number' ? this.career.sfxVolume : 0.72);
+    this.audio.enabled = this.career.soundEnabled !== false;
 
     // Co-op Squad Multiplayer (1-4 human friends on same team vs bots!)
     this.net = new SquadNetwork();
@@ -134,9 +141,60 @@ class RumbleverseGame {
 
     this._buildLockerUI();
     this._bindNetworkEvents();
+    this._applySavedSettingsToUI();
     this.hud.updateCareerBadge(this.career);
     this._bindEvents();
     this._boot();
+  }
+
+  _applySavedSettingsToUI() {
+    document.querySelectorAll('.mode-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mode === this.gameMode);
+    });
+    document.querySelectorAll('.bot-btn').forEach((b) => {
+      b.classList.toggle('active', parseInt(b.dataset.bots, 10) === this.selectedBotCount);
+    });
+    document.querySelectorAll('.diff-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.diff === this.botDifficulty);
+    });
+    document.querySelectorAll('.gfx-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.gfx === this.quality);
+    });
+    const mSlider = document.getElementById('slider-music');
+    if (mSlider) mSlider.value = String(this.audio.musicVolume);
+    const sSlider = document.getElementById('slider-sfx');
+    if (sSlider) sSlider.value = String(this.audio.sfxVolume);
+    const sensSlider = document.getElementById('slider-sens');
+    if (sensSlider) sensSlider.value = String(this.mouseSens);
+    const mBtn = document.getElementById('btn-mute');
+    if (mBtn) mBtn.textContent = this.audio.enabled ? '🔊 SES AÇIK' : '🔇 SESSİZ';
+    const sqNick = document.getElementById('squad-nick');
+    if (sqNick) sqNick.value = this.myNick;
+    const setNick = document.getElementById('settings-nick');
+    if (setNick) setNick.value = this.myNick;
+    this.setQuality(this.quality);
+    this._refreshLobbyNameplate();
+  }
+
+  _refreshLobbyNameplate() {
+    const mInfo = LOCKER_MODELS.find((m) => m.id === this.selectedModelId) || LOCKER_MODELS[0];
+    const nameEl = document.getElementById('lobby-hero-name');
+    const roleEl = document.getElementById('lobby-hero-role');
+    if (nameEl) nameEl.textContent = this.myNick || mInfo.name;
+    if (roleEl) roleEl.textContent = `${mInfo.name} · ${this.selectedOutfit.name}`;
+  }
+
+  _setNickname(rawVal, sourceEl = null) {
+    const cleaned = String(rawVal || '').trim().slice(0, 14) || 'OYUNCU';
+    this.myNick = cleaned;
+    const sqNick = document.getElementById('squad-nick');
+    const setNick = document.getElementById('settings-nick');
+    if (sqNick && sqNick !== sourceEl) sqNick.value = rawVal.slice(0, 14);
+    if (setNick && setNick !== sourceEl) setNick.value = rawVal.slice(0, 14);
+    if (this.player) this.player.name = cleaned;
+    this._refreshLobbyNameplate();
+    this._saveCareer();
+    this.net.updateProfile(this._getMyNetProfile());
   }
 
   _getMyNetProfile() {
@@ -277,11 +335,29 @@ class RumbleverseGame {
   }
 
   _loadCareer() {
+    const defaults = {
+      wins: 0,
+      matches: 0,
+      kos: 0,
+      totalDmg: 0,
+      bestDmg: 0,
+      modelId: 'Soldier',
+      outfitId: 'grapital_gold',
+      nick: 'OYUNCU',
+      gameMode: 'solo',
+      botCount: 30,
+      botDifficulty: 'normal',
+      quality: 'high',
+      musicVolume: 0.42,
+      sfxVolume: 0.72,
+      soundEnabled: true,
+      mouseSens: 0.0028,
+    };
     try {
       const raw = localStorage.getItem('grapital_rumble_career_v1');
-      if (raw) return { wins: 0, kos: 0, bestDmg: 0, modelId: 'Soldier', outfitId: 'grapital_gold', nick: 'OYUNCU', ...JSON.parse(raw) };
+      if (raw) return { ...defaults, ...JSON.parse(raw) };
     } catch (_) {}
-    return { wins: 0, kos: 0, bestDmg: 0, modelId: 'Soldier', outfitId: 'grapital_gold', nick: 'OYUNCU' };
+    return defaults;
   }
 
   _saveCareer() {
@@ -289,6 +365,14 @@ class RumbleverseGame {
       this.career.modelId = this.selectedModelId;
       this.career.outfitId = this.selectedOutfit.id;
       this.career.nick = this.myNick;
+      this.career.gameMode = this.gameMode;
+      this.career.botCount = this.selectedBotCount;
+      this.career.botDifficulty = this.botDifficulty;
+      this.career.quality = this.quality;
+      this.career.musicVolume = this.audio.musicVolume;
+      this.career.sfxVolume = this.audio.sfxVolume;
+      this.career.soundEnabled = this.audio.enabled;
+      this.career.mouseSens = this.mouseSens;
       localStorage.setItem('grapital_rumble_career_v1', JSON.stringify(this.career));
       this.hud.updateCareerBadge(this.career);
     } catch (_) {}
@@ -421,11 +505,7 @@ class RumbleverseGame {
     this.lobbyFighter = f;
 
     // Update Lobby Hero Nameplate
-    const mInfo = LOCKER_MODELS.find((m) => m.id === this.selectedModelId) || LOCKER_MODELS[0];
-    const nameEl = document.getElementById('lobby-hero-name');
-    const roleEl = document.getElementById('lobby-hero-role');
-    if (nameEl) nameEl.textContent = mInfo.name;
-    if (roleEl) roleEl.textContent = `${mInfo.role} · ${this.selectedOutfit.name}`;
+    this._refreshLobbyNameplate();
   }
 
   _buildLockerUI() {
@@ -817,9 +897,11 @@ class RumbleverseGame {
     this.hud.setTacMapOpen(false);
     if (document.pointerLockElement) document.exitPointerLock?.();
     if (this.player) {
-      if (victory) this.career.wins++;
-      this.career.kos += this.player.kos;
-      this.career.bestDmg = Math.max(this.career.bestDmg, Math.round(this.player.damageDealt));
+      this.career.matches = (this.career.matches || 0) + 1;
+      if (victory) this.career.wins = (this.career.wins || 0) + 1;
+      this.career.kos = (this.career.kos || 0) + this.player.kos;
+      this.career.totalDmg = (this.career.totalDmg || 0) + Math.round(this.player.damageDealt);
+      this.career.bestDmg = Math.max(this.career.bestDmg || 0, Math.round(this.player.damageDealt));
       this._saveCareer();
       if (victory) this.vfx.spawnConfetti(this.player.pos, 48);
     }
@@ -1027,6 +1109,7 @@ class RumbleverseGame {
         const on = this.audio.toggleMute();
         const mBtn = document.getElementById('btn-mute');
         if (mBtn) mBtn.textContent = on ? '🔊 SES AÇIK' : '🔇 SESSİZ';
+        this._saveCareer();
       }
     });
 
@@ -1049,6 +1132,7 @@ class RumbleverseGame {
       this.audio.init();
       const on = this.audio.toggleMute();
       e.target.textContent = on ? '🔊 SES AÇIK' : '🔇 SESSİZ';
+      this._saveCareer();
     });
 
     const fsBtn = document.getElementById('btn-fullscreen');
@@ -1067,13 +1151,14 @@ class RumbleverseGame {
     });
     document.addEventListener('fullscreenchange', syncFsBtn);
 
-    // Mode, Bot Count, Difficulty & Settings buttons
+    // Mode, Bot Count, Difficulty & Settings buttons (all auto-saved!)
     document.querySelectorAll('.mode-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.audio.playUIClick();
         document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         this.gameMode = btn.dataset.mode;
+        this._saveCareer();
       });
     });
     document.querySelectorAll('.bot-btn').forEach((btn) => {
@@ -1082,6 +1167,7 @@ class RumbleverseGame {
         document.querySelectorAll('.bot-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         this.selectedBotCount = parseInt(btn.dataset.bots, 10);
+        this._saveCareer();
       });
     });
     document.querySelectorAll('.diff-btn').forEach((btn) => {
@@ -1090,6 +1176,7 @@ class RumbleverseGame {
         document.querySelectorAll('.diff-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         this.botDifficulty = btn.dataset.diff;
+        this._saveCareer();
       });
     });
     document.querySelectorAll('.gfx-btn').forEach((btn) => {
@@ -1098,17 +1185,21 @@ class RumbleverseGame {
         document.querySelectorAll('.gfx-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         this.setQuality(btn.dataset.gfx);
+        this._saveCareer();
       });
     });
 
     document.getElementById('slider-music')?.addEventListener('input', (e) => {
       this.audio.setMusicVolume(parseFloat(e.target.value));
+      this._saveCareer();
     });
     document.getElementById('slider-sfx')?.addEventListener('input', (e) => {
       this.audio.setSfxVolume(parseFloat(e.target.value));
+      this._saveCareer();
     });
     document.getElementById('slider-sens')?.addEventListener('input', (e) => {
       this.mouseSens = parseFloat(e.target.value);
+      this._saveCareer();
     });
 
     // Local Custom Music File Picker (MP3 / OGG / WAV per phase!)
@@ -1145,11 +1236,12 @@ class RumbleverseGame {
     document.getElementById('btn-slot-e')?.addEventListener('click', () => this.confirmSkillSlot(1));
     document.getElementById('btn-slot-cancel')?.addEventListener('click', () => this.closeSkillSlotPicker());
 
-    // Co-op Squad Lobby Controls
+    // Co-op Squad Lobby Controls + Synced Permanent Nickname!
     document.getElementById('squad-nick')?.addEventListener('input', (e) => {
-      this.myNick = e.target.value.trim().slice(0, 14) || 'OYUNCU';
-      this._saveCareer();
-      this.net.updateProfile(this._getMyNetProfile());
+      this._setNickname(e.target.value, e.target);
+    });
+    document.getElementById('settings-nick')?.addEventListener('input', (e) => {
+      this._setNickname(e.target.value, e.target);
     });
     document.getElementById('btn-create-room')?.addEventListener('click', () => {
       this.audio.init();

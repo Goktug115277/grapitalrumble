@@ -30,7 +30,7 @@ const SHARED_CHARGECOL_GEO = new THREE.CylinderGeometry(0.7, 1.15, 1.9, 16, 1, t
 export class Fighter {
   constructor(id, profile, isPlayer, scene, assets, world, vfx, audio, loot) {
     this.id = id;
-    this.name = isPlayer ? 'SEN' : profile.name;
+    this.name = profile.name || (isPlayer ? 'SEN' : 'BOT');
     this.teamId = isPlayer ? 'humans' : `bot_${id}`;
     this.isRemotePlayer = false;
     this.remoteTargetPos = null;

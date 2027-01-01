@@ -119,7 +119,7 @@ export class HUDManager {
 
   updateCareerBadge(stats) {
     if (!this.el.careerStats || !stats) return;
-    this.el.careerStats.textContent = `🏆 ${stats.wins} Galibiyet · ⚡ ${stats.kos} K.O. · 💥 En İyi: ${Math.round(stats.bestDmg)}`;
+    this.el.careerStats.textContent = `🏆 ${stats.wins || 0} Galibiyet · 🎮 ${stats.matches || 0} Maç · ⚡ ${stats.kos || 0} K.O. · 💥 En İyi: ${Math.round(stats.bestDmg || 0)}`;
   }
 
   updateSquadHUD(humanFighters, localPlayer) {
