@@ -293,6 +293,23 @@ export class FighterAnimator {
         this._rot('mixamorigrightforearm', -0.12 * snap - 1.25 * windup, 0, 0);
         this._rot('mixamorigleftarm', 0.45 * snap, 0, -0.55);
         if (t > 0.10 && t < 0.84) this._showSlash(colHex, 1.0 * snap, t * 7.5 - 1.2, 1.85);
+      } else if (anim === 'meteor_slam') {
+        // Epic leaping double-fist fiery Meteor Slam smash!
+        const arc = Math.sin(t * Math.PI);
+        pivot.position.y = arc * 0.85;
+        pivot.rotation.x = t > 0.45 ? 0.42 * snap : -0.22 * windup;
+        this._rot('mixamorigspine1', t < 0.4 ? -0.45 : 0.75 * snap, 0, 0);
+        this._rot('mixamorigleftarm', t < 0.4 ? -2.7 : -1.15 * snap, 0.35, -0.2);
+        this._rot('mixamorigrightarm', t < 0.4 ? -2.7 : -1.15 * snap, -0.35, 0.2);
+        if (t > 0.22 && t < 0.88) this._showSlash(0xff4d00, 1.0 * snap, t * 10, 1.95, Math.PI * 0.25);
+      } else if (anim === 'lariat') {
+        // Blazing high-speed spinning electric Lightning Lariat clothesline!
+        pivot.rotation.y = f.facingYaw + t * Math.PI * 2.5;
+        this._rot('mixamorigspine1', 0.28 * snap, 0.5 * snap, 0.18);
+        this._rot('mixamorigrightarm', -0.15, 0.2, 1.48);
+        this._rot('mixamorigrightforearm', -0.1, 0, 0);
+        this._rot('mixamorigleftarm', -0.8, 0.4, -0.5);
+        if (t > 0.12 && t < 0.86) this._showSlash(0x38bdf8, 0.98 * snap, t * 12, 1.75);
       } else if (anim === 'atomic_punch') {
         this._rot('mixamorigspine1', 0.28 * snap, 0.95 * snap - 0.55 * windup, 0);
         this._rot('mixamorigrightarm', -1.72 * snap + 0.85 * windup, -0.1, 0.15);

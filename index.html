@@ -18,6 +18,8 @@
   <div id="fx-speedlines"></div>
   <div id="fx-superstar"></div>
   <div id="fx-vignette"></div>
+  <div id="fx-impact-flash"></div>
+  <div id="fx-hit-dir"><div class="hd-arc"></div></div>
   <div id="vfx-overlay"></div>
 
   <!-- Loading Screen -->
@@ -43,6 +45,11 @@
       </nav>
 
       <div class="rv-top-right">
+        <div class="atmo-group" title="Atmosfer / Günün Saati">
+          <button class="atmo-pill active" data-time="noon" title="Altın Öğle">☀️</button>
+          <button class="atmo-pill" data-time="sunset" title="Gün Batımı">🌅</button>
+          <button class="atmo-pill" data-time="night" title="Neon Gece">🌃</button>
+        </div>
         <button id="btn-fullscreen" class="btn-sound" title="Tam Ekran (F11)">⛶ TAM EKRAN</button>
         <button id="btn-mute" class="btn-sound">🔊 SES AÇIK</button>
       </div>
@@ -54,7 +61,8 @@
         <div class="pl-season">ŞAMPİYONA LİGİ · GRAPITAL CITY (1.36 KM)</div>
         <div id="lobby-hero-name">KOMANDO KAYA</div>
         <div id="lobby-hero-role">Zırhlı Ağır Sıklet · Şampiyon Altın</div>
-        <div id="career-stats" class="career-strip">🏆 0 Galibiyet · ⚡ 0 K.O. · 💥 En İyi: 0</div>
+        <div id="lobby-rank-badge" class="rank-pill">🥉 ÇAYLAK GÜREŞÇİ</div>
+        <div id="career-stats" class="career-strip">🏆 0 Galibiyet · 🎮 0 Maç · ⚡ 0 K.O. · 💥 En İyi: 0</div>
         <div class="pl-actions-row">
           <button id="btn-lobby-emote" class="opt-btn emote-btn">💪 POZ VER</button>
         </div>
@@ -152,7 +160,7 @@
           <span class="pb-pill" style="background:#64748b;color:#fff;">BLOK KALKANI</span>
         </div>
         <div style="font-size:13.5px; color:#cbd5e1;">
-          <b>İpucu:</b> Maça boş Q/E slotlarıyla inersin — önce sandıkları kırıp <b>Protein Tozları</b> içerek can/güç/enerji kas ve <b>Özel Hareket Dergileri</b> topla! Kırmızı parlayan <b>Blok Kıran Kapmalar</b> (Sağ Tık) blok tutan rakipleri deler geçer.
+          <b>İpucu:</b> Sandıkları kırıp <b>Protein Tozları</b> ve <b>14 Özel Hareket Dergisi</b> topla! <b>Sol Tık'a basılı tutarak</b> yıkıcı Şarjlı Vuruş yapabilir, saldırı gelmeden tam <b>0.23 sn önce Blok (C/Ctrl)</b> basarak <b>🛡️ MÜKEMMEL PARRY</b> ile rakibi sersemletebilirsin!
         </div>
         <div id="moves-guide-grid"></div>
       </div>
@@ -165,6 +173,14 @@
         <div class="settings-row">
           <div><b>👤 Oyuncu Adı (Kalıcı)</b><div style="font-size:12px;color:#94a3b8;">Lobi, maç, kill feed ve takım listesinde görünür</div></div>
           <input id="settings-nick" class="sq-input" style="max-width:220px;" type="text" maxlength="14" placeholder="Adın..." />
+        </div>
+        <div class="settings-row">
+          <div><b>Atmosfer &amp; Günün Saati</b><div style="font-size:12px;color:#94a3b8;">Gökyüzü, okyanus, neon binalar &amp; stadyum ışıkları anlık değişir</div></div>
+          <div class="option-row" style="width:290px;">
+            <button class="opt-btn atmo-btn active" data-time="noon">☀️ Öğle</button>
+            <button class="opt-btn atmo-btn" data-time="sunset">🌅 Gün Batımı</button>
+            <button class="opt-btn atmo-btn" data-time="night">🌃 Gece</button>
+          </div>
         </div>
         <div class="settings-row">
           <div><b>Grafik Kalitesi</b><div style="font-size:12px;color:#94a3b8;">PBR Dokular + Dinamik Gölge + HDRI + Bloom</div></div>
@@ -201,7 +217,7 @@
           <div><b>W A S D</b> — Hareket &nbsp;|&nbsp; <b>Shift</b> — Koş / Uçan Tekme &nbsp;|&nbsp; <b>J / L</b> — Yedek Kamera Dönüşü</div>
           <div><b>Sol Tık</b> — 3'lü Kombo · <b>Basılı Tut: ⚡ Şarjlı Ağır Vuruş!</b> · Havada: <b>Gökyüzü Dirseği!</b></div>
           <div><b>Sağ Tık</b> — Kırmızı <b>Blok Kıran Kapma / Suplex</b> (Süperstar'da <b>Süperstar Suplex!</b>)</div>
-          <div><b>Q / E</b> — Özel Hareketler &nbsp;|&nbsp; <b>R</b> — Eldeki Silahı Fırlat &nbsp;|&nbsp; <b>C / Ctrl</b> — Blok Kalkanı &nbsp;|&nbsp; <b>V</b> — Takla</div>
+          <div><b>Q / E</b> — Özel Hareketler &nbsp;|&nbsp; <b>R</b> — Silah Fırlat &nbsp;|&nbsp; <b>C / Ctrl</b> — Blok &amp; <b>🛡️ Son Anda Mükemmel Parry!</b></div>
           <div><b>Space</b> — Zıpla / Duvara Yaslanıp Basılı Tut = <b>Gökdelene Tırman!</b></div>
           <div><b>V</b> — Takla (Havada: <b>Air-Dodge!</b>) &nbsp;|&nbsp; <b>T</b> — Şampiyon Pozu &nbsp;|&nbsp; <b>Tab</b> — Tam Ekran Harita</div>
           <div><b>F</b> — Eşya / Kitap Al (Q-E Seç) &nbsp;|&nbsp; <b>1-4</b> — Tavuk Ye &nbsp;|&nbsp; <b>G</b> — Süperstar &nbsp;|&nbsp; <b>M</b> — Ses</div>
@@ -224,6 +240,8 @@
       <span id="compass-dir">K · 0°</span>
       <span style="color:#475569;">|</span>
       <span id="compass-district">GRAPITAL ARENA</span>
+      <span style="color:#475569;">|</span>
+      <span id="fps-badge">60 FPS</span>
     </div>
 
     <div id="district-banner" class="hidden">📍 GRAPITAL ARENA</div>

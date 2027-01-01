@@ -56,6 +56,7 @@ class RumbleverseGame {
     this.mouseSens = 0.0028;
 
     this.sunLight = null;
+    this.hemiLight = null;
     this._setupLighting();
     this._setupPostProcessing();
 
@@ -74,6 +75,7 @@ class RumbleverseGame {
     this.botDifficulty = this.career.botDifficulty || 'normal';
     this.selectedBotCount = [20, 30, 40, 60, 80].includes(this.career.botCount) ? this.career.botCount : 30;
     this.quality = ['medium', 'high', 'ultra'].includes(this.career.quality) ? this.career.quality : 'high';
+    this.timeOfDay = ['noon', 'sunset', 'night'].includes(this.career.timeOfDay) ? this.career.timeOfDay : 'noon';
     this.mouseSens = typeof this.career.mouseSens === 'number' ? this.career.mouseSens : 0.0028;
     this.selectedModelId = this.career.modelId || 'Soldier';
     this.selectedOutfit = LOCKER_OUTFITS.find((o) => o.id === this.career.outfitId) || LOCKER_OUTFITS[0];
@@ -111,6 +113,12 @@ class RumbleverseGame {
     this.comboCount = 0;
     this.comboDmg = 0;
     this.comboTimer = 0;
+    this.killStreak = 0;
+    this.killStreakTimer = 0;
+    this.slowMoTimer = 0;
+    this.slowMoScale = 0.30;
+    this._fpsFrames = 0;
+    this._fpsTimer = 0;
     this.lockedTarget = null;
     this.fovPunch = 0;
 
@@ -159,6 +167,9 @@ class RumbleverseGame {
     });
     document.querySelectorAll('.gfx-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.gfx === this.quality);
+    });
+    document.querySelectorAll('.atmo-btn, .atmo-pill').forEach((b) => {
+      b.classList.toggle('active', b.dataset.time === this.timeOfDay);
     });
     const mSlider = document.getElementById('slider-music');
     if (mSlider) mSlider.value = String(this.audio.musicVolume);
@@ -348,6 +359,7 @@ class RumbleverseGame {
       botCount: 30,
       botDifficulty: 'normal',
       quality: 'high',
+      timeOfDay: 'noon',
       musicVolume: 0.42,
       sfxVolume: 0.72,
       soundEnabled: true,
@@ -369,6 +381,7 @@ class RumbleverseGame {
       this.career.botCount = this.selectedBotCount;
       this.career.botDifficulty = this.botDifficulty;
       this.career.quality = this.quality;
+      this.career.timeOfDay = this.timeOfDay;
       this.career.musicVolume = this.audio.musicVolume;
       this.career.sfxVolume = this.audio.sfxVolume;
       this.career.soundEnabled = this.audio.enabled;
@@ -381,6 +394,7 @@ class RumbleverseGame {
   _setupLighting() {
     const hemi = new THREE.HemisphereLight(0xeef9ff, 0x8f7d6a, 0.94);
     this.scene.add(hemi);
+    this.hemiLight = hemi;
 
     const sun = new THREE.DirectionalLight(0xfff5d9, 2.48);
     sun.position.set(110, 165, 80);
@@ -450,6 +464,7 @@ class RumbleverseGame {
 
     this.world = new GrapitalWorld(this.scene, this.assets);
     this.world.build();
+    this.setTimeOfDay(this.timeOfDay, false);
     this.loot = new LootManager(this.scene, this.assets, this.world, this.vfx, this.audio);
     this.loot.spawnAllCrates();
 
@@ -485,7 +500,23 @@ class RumbleverseGame {
     });
   }
 
-  // Spawn or swap the live 3D fighter standing on the Battle Barge golden pedestal in the Lobby!
+  setTimeOfDay(mode, save = true) {
+    this.timeOfDay = ['noon', 'sunset', 'night'].includes(mode) ? mode : 'noon';
+    document.querySelectorAll('.atmo-btn, .atmo-pill').forEach((b) => {
+      b.classList.toggle('active', b.dataset.time === this.timeOfDay);
+    });
+    if (this.world) {
+      this.world.setAtmosphere(this.timeOfDay, this.scene, this.sunLight, this.hemiLight, this.bloomPass);
+    }
+    if (save) this._saveCareer();
+  }
+
+  triggerSlowMo(duration = 0.30, scale = 0.30) {
+    this.slowMoTimer = Math.max(this.slowMoTimer, duration);
+    this.slowMoScale = Math.min(this.slowMoScale, scale);
+  }
+
+  // Spawn or swap the live 3D fighter standing on the Battle Barge Sky-Prow Championship Stage!
   _spawnLobbyShowcase() {
     if (this.lobbyFighter) {
       this.lobbyFighter.dispose();
@@ -499,7 +530,7 @@ class RumbleverseGame {
     const f = new Fighter('lobby_hero', prof, true, this.scene, this.assets, this.world, this.vfx, this.audio, this.loot);
     f.isLobbyShowcase = true;
     f.inBarge = false;
-    f.pos.set(0, WORLD.BARGE_HEIGHT + 3.08, 0);
+    f.pos.set(0, WORLD.BARGE_HEIGHT + 4.06, -17.0);
     f.facingYaw = this.lobbyYaw;
     f.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     this.lobbyFighter = f;
@@ -627,6 +658,9 @@ class RumbleverseGame {
     this.comboCount = 0;
     this.comboDmg = 0;
     this.comboTimer = 0;
+    this.killStreak = 0;
+    this.killStreakTimer = 0;
+    this.slowMoTimer = 0;
     this.lockedTarget = null;
     this.spectateTarget = null;
     this.fovPunch = 0;
@@ -799,19 +833,42 @@ class RumbleverseGame {
     } else if (type === 'hit_taken') {
       this.hud.triggerHitFlash();
       if (data.heavy) this.fovPunch = Math.min(this.fovPunch, -4.0);
+      if (data.attacker && this.player) {
+        const dx = data.attacker.pos.x - this.player.pos.x;
+        const dz = data.attacker.pos.z - this.player.pos.z;
+        const worldAng = Math.atan2(dx, -dz);
+        this.hud.triggerHitDirection(worldAng + this.camYaw);
+      }
+    } else if (type === 'perfect_parry') {
+      this.hud.showAnnouncer('🛡️ MÜKEMMEL PARRY!', 'Rakip sersemledi — şimdi karşı saldırı yap!', '#22d3ee', 2000);
+      this.hud.triggerImpactFlash('rgba(34, 211, 238, 0.36)');
+      this.triggerSlowMo(0.24, 0.32);
+      this.fovPunch = -7.5;
     } else if (type === 'clash') {
       this.hud.showAnnouncer('⚡ ÇARPIŞMA! (CLASH)', 'Eşit öncelikli hamleler havada patladı!', '#38bdf8', 1800);
+      this.hud.triggerImpactFlash('rgba(56, 189, 248, 0.30)');
       this.fovPunch = -6.0;
     } else if (type === 'guard_break') {
       this.hud.showAnnouncer('💥 BLOK KIRILDI!', 'Rakip sersemledi — şimdi bitirici vur!', '#f87171', 2100);
+      this.hud.triggerImpactFlash('rgba(248, 113, 113, 0.32)');
       this.fovPunch = -7.0;
     } else if (type === 'sky_slam') {
       this.hud.showAnnouncer(`☄️ GÖKYÜZÜNDEN ÇAKIŞ x${data.mult.toFixed(1)}!`, `${data.move} ile yere krater açtın!`, '#fb923c', 2400);
+      this.hud.triggerImpactFlash('rgba(251, 146, 60, 0.38)');
+      this.triggerSlowMo(0.26, 0.34);
       this.fovPunch = -9.5;
     } else if (type === 'heavy_slam') {
       this.fovPunch = data.isSuper ? -11.0 : -7.0;
+      if (data.isSuper) {
+        this.hud.triggerImpactFlash('rgba(250, 204, 21, 0.42)');
+        this.triggerSlowMo(0.32, 0.28);
+      }
     } else if (type === 'charged_blast') {
       this.fovPunch = data.isFull ? -9.0 : -4.5;
+      if (data.isFull) {
+        this.hud.triggerImpactFlash('rgba(255, 77, 0, 0.36)');
+        this.triggerSlowMo(0.20, 0.35);
+      }
     } else if (type === 'wall_splat') {
       this.comboCount++;
       this.comboDmg += 65;
@@ -830,8 +887,25 @@ class RumbleverseGame {
     }
 
     if (killer?.isPlayer && !victim.isPlayer) {
-      this.fovPunch = -10.0;
-      this.hud.showAnnouncer(`💥 NAKAVT! (${killer.kos}. K.O.)`, `${victim.name} · ${reason || 'KO'} ile elendi!`, '#facc15', 2600);
+      this.fovPunch = -10.5;
+      this.killStreak++;
+      this.killStreakTimer = 15.0;
+      this.hud.triggerImpactFlash('rgba(250, 204, 21, 0.38)');
+      this.triggerSlowMo(0.32, 0.28);
+      if (this.killStreak >= 2) {
+        const streakTitles = {
+          2: '🔥 2x ÇİFTE NAKAVT!',
+          3: '⚡ 3x ÜÇLÜ YIKIM!',
+          4: '☄️ 4x DURDURULAMAZ!',
+        };
+        const title = streakTitles[this.killStreak] || `👑 ${this.killStreak}x EFSANEVİ ŞAMPİYON!`;
+        this.hud.showAnnouncer(title, `${victim.name} · ${reason || 'KO'} (+10% SÜPER!)`, '#fb923c', 2900);
+        if (!killer.superstarActive) killer.superMeter = Math.min(100, killer.superMeter + 10);
+        this.vfx.spawnConfetti(killer.pos, 26);
+        this.audio.playStreakFanfare(this.killStreak);
+      } else {
+        this.hud.showAnnouncer(`💥 NAKAVT! (${killer.kos}. K.O.)`, `${victim.name} · ${reason || 'KO'} ile elendi!`, '#facc15', 2600);
+      }
     }
 
     if (this.gameMode === 'playground' && victim.isPlayer) {
@@ -1188,6 +1262,13 @@ class RumbleverseGame {
         this._saveCareer();
       });
     });
+    document.querySelectorAll('.atmo-btn, .atmo-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.audio.init();
+        this.audio.playUIClick();
+        this.setTimeOfDay(btn.dataset.time);
+      });
+    });
 
     document.getElementById('slider-music')?.addEventListener('input', (e) => {
       this.audio.setMusicVolume(parseFloat(e.target.value));
@@ -1299,34 +1380,43 @@ class RumbleverseGame {
     const rawDt = Math.min(0.05, this.clock.getDelta());
     this.elapsed += rawDt;
 
+    // Lightweight FPS tracker (updates every 0.4s)
+    this._fpsFrames++;
+    this._fpsTimer += rawDt;
+    if (this._fpsTimer >= 0.4) {
+      this.hud.updateFPS(this._fpsFrames / this._fpsTimer);
+      this._fpsFrames = 0;
+      this._fpsTimer = 0;
+    }
+
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - rawDt);
       this._renderScene();
       return;
     }
 
-    // 1. LIVE 3D RUMBLEVERSE BATTLE BARGE LOBBY!
+    // 1. LIVE 3D RUMBLEVERSE BATTLE BARGE SKY-PROW LOBBY!
     if (this.mode === 'menu') {
-      this.world.update(rawDt, this.elapsed, true, this.lobbyFighter?.pos || null);
+      this.world.update(rawDt, this.elapsed, true, null);
       this.vfx.update(rawDt);
       if (this.lobbyFighter) {
         const bargeY = this.world.bargeGroup ? this.world.bargeGroup.position.y : WORLD.BARGE_HEIGHT;
-        this.lobbyFighter.pos.set(0, bargeY + 3.08, 0);
-        if (!this.lobbyDragging) this.lobbyYaw += rawDt * 0.12;
+        this.lobbyFighter.pos.set(0, bargeY + 4.06, -17.0);
+        if (!this.lobbyDragging) this.lobbyYaw += rawDt * 0.14;
         this.lobbyFighter.facingYaw = this.lobbyYaw;
         this.lobbyFighter.updateLobbyShowcase(rawDt);
 
-        // Frame the Lobby Hero cleanly with the live 3D Grapital City panorama stretching out behind!
-        const offsetX = this.activeTab === 'locker' ? -1.1 : 0.0;
-        const camZ = this.activeTab === 'locker' ? 3.85 : 4.55;
-        const desiredCam = new THREE.Vector3(offsetX, bargeY + 5.1, camZ + 0.7);
-        const desiredLook = new THREE.Vector3(offsetX * 0.85, bargeY + 3.55, -12);
+        // Panoramic Hero Framing: hero crisp in foreground + entire 1.36km Grapital City & Ocean glowing below!
+        const offsetX = this.activeTab === 'locker' ? -1.15 : 0.0;
+        const camZ = this.activeTab === 'locker' ? -12.6 : -11.4;
+        const desiredCam = new THREE.Vector3(offsetX, bargeY + 6.45, camZ);
+        const desiredLook = new THREE.Vector3(offsetX * 0.85, bargeY + 4.72, -22.5);
         this.camera.position.lerp(desiredCam, Math.min(1, rawDt * 6));
         this.camera.lookAt(desiredLook);
 
-        // Focus sun shadows crisply onto the Battle Barge Lobby Hero!
-        this.sunLight.position.set(16, bargeY + 26, 20);
-        this.sunLight.target.position.set(0, bargeY + 3.5, 0);
+        // Focus sun shadows crisply onto the Sky-Prow Lobby Hero!
+        this.sunLight.position.set(16, bargeY + 28, -2);
+        this.sunLight.target.position.set(0, bargeY + 4.5, -17.0);
         this.sunLight.target.updateMatrixWorld();
       }
       this._renderScene();
@@ -1338,11 +1428,23 @@ class RumbleverseGame {
       return;
     }
 
-    this.matchElapsed += rawDt;
+    // Cinematic Bullet-Time Slow-Mo on KOs, Perfect Parries & Heavy Slams!
+    let simDt = rawDt;
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDt);
+      simDt = rawDt * this.slowMoScale;
+      if (this.slowMoTimer <= 0) this.slowMoScale = 0.30;
+    }
+    if (this.killStreakTimer > 0) {
+      this.killStreakTimer -= rawDt;
+      if (this.killStreakTimer <= 0) this.killStreak = 0;
+    }
+
+    this.matchElapsed += simDt;
     const isPlayground = this.gameMode === 'playground';
-    this.world.update(rawDt, this.elapsed, isPlayground, this.player?.pos || null);
-    this.loot.update(rawDt, this.player?.pos || null);
-    this.vfx.update(rawDt);
+    this.world.update(simDt, this.elapsed, isPlayground, this.player?.pos || null);
+    this.loot.update(simDt, this.player?.pos || null);
+    this.vfx.update(simDt);
 
     // 2. BATTLE BARGE CANNON AIMING OVER 1.36KM GRAPITAL CITY!
     if (this.mode === 'cannon') {
@@ -1409,7 +1511,7 @@ class RumbleverseGame {
       }
 
       this.player.setBlocking(blocking);
-      this.player.update(rawDt, moveVec, sprinting, holdClimb, this.fighters, this._onKO, this._onHitStop, this.player.pos);
+      this.player.update(simDt, moveVec, sprinting, holdClimb, this.fighters, this._onKO, this._onHitStop, this.player.pos);
       this.hud.updateScreenFX(this.player, sprinting);
 
       // Tick Combo Counter Decay
@@ -1450,7 +1552,7 @@ class RumbleverseGame {
       }
       const aggroMap = new Map();
       for (const bot of this.bots) {
-        const targetHuman = bot.update(rawDt, this.matchElapsed, this.fighters, humanList, aggroMap, this._onKO, this._onHitStop, this._camFwd);
+        const targetHuman = bot.update(simDt, this.matchElapsed, this.fighters, humanList, aggroMap, this._onKO, this._onHitStop, this._camFwd);
         if (targetHuman) aggroMap.set(targetHuman.id, (aggroMap.get(targetHuman.id) || 0) + 1);
       }
       if (this.net.isHost() && this.remotePlayers.size > 0) {
@@ -1467,8 +1569,8 @@ class RumbleverseGame {
       }
     }
 
-    this._updateNetworkSync(rawDt);
-    this._updateProjectiles(rawDt);
+    this._updateNetworkSync(simDt);
+    this._updateProjectiles(simDt);
 
     // Follow-Player Crisp Sun Shadows
     const focusActor = this.player?.alive ? this.player : (this.spectateTarget?.alive ? this.spectateTarget : this.player);

@@ -686,4 +686,30 @@ export class SoundEngine {
     this._playNoise(0.32, 'lowpass', 3200, 180, 0.72);
     this._playTone('triangle', 880, 440, 0.22, 0.25, 0.02);
   }
+
+  // Crisp metallic ring-parry chime on Perfect Block!
+  playParry() {
+    this._playTone('triangle', 1480, 2220, 0.18, 0.36);
+    this._playTone('sine', 2960, 2400, 0.34, 0.28, 0.03);
+    this._playNoise(0.14, 'highpass', 2800, 1200, 0.32);
+  }
+
+  // Escalating Stadium Brass Fanfare on Multi-KO Kill Streaks!
+  playStreakFanfare(streak = 2) {
+    const pitch = 1 + Math.min(4, Math.max(0, streak - 2)) * 0.09;
+    const notes = [440, 554.37, 659.25, 880];
+    notes.forEach((f, i) => {
+      this._playTone('sawtooth', f * pitch, f * pitch * 1.01, 0.22, 0.20, i * 0.06);
+      this._playTone('triangle', f * 0.5 * pitch, f * 0.5 * pitch, 0.26, 0.24, i * 0.06);
+    });
+    this.playCrowdOoh();
+  }
+
+  // Seismic thunderous boom for Meteor Slam!
+  playMeteorImpact() {
+    this._playTone('sine', 165, 20, 0.65, 0.95);
+    this._playTone('sawtooth', 120, 26, 0.45, 0.42);
+    this._playNoise(0.55, 'lowpass', 2600, 90, 0.85);
+    this.playCrowdOoh();
+  }
 }

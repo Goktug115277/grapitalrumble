@@ -153,9 +153,12 @@ export class GrapitalWorld {
     this.ringGround = null;
     this.ringMat = null;
     this.bargeGroup = null;
+    this.bargeHoloRing = null;
+    this.arenaCrown = null;
     this.blimpGroup = null;
     this.cloudsGroup = null;
     this.spotlights = [];
+    this.skyCache = {};
     this.staticBatchRoot = new THREE.Group();
     this.culledProps = []; // Distance-culled high-poly street props (lamps, hydrants, benches, barrels)
     this.cullTimer = 0;
@@ -646,7 +649,7 @@ export class GrapitalWorld {
       }
     });
 
-    // Overhead Jumbotron
+    // Overhead Jumbotron + Floating Holographic Championship Crown!
     const jW = 10.5, jH = 5.8, jY = 15.2;
     const jSides = [
       [0, jW / 2, 0], [0, -jW / 2, Math.PI],
@@ -658,6 +661,22 @@ export class GrapitalWorld {
       scr.rotation.y = ry;
       ringGroup.add(scr);
     }
+    const crownGrp = new THREE.Group();
+    const crownRing = new THREE.Mesh(
+      new THREE.TorusGeometry(3.2, 0.28, 10, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    crownRing.rotation.x = Math.PI / 2;
+    crownGrp.add(crownRing);
+    const crownGem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.5, 0),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true })
+    );
+    crownGem.position.y = 1.6;
+    crownGrp.add(crownGem);
+    crownGrp.position.set(0, 20.6, 0);
+    ringGroup.add(crownGrp);
+    this.arenaCrown = crownGrp;
 
     // Entry Stairs on all 4 sides
     const stairDirs = [[0, half + 1.6, 0], [0, -half - 1.6, Math.PI], [half + 1.6, 0, Math.PI / 2], [-half - 1.6, 0, -Math.PI / 2]];
@@ -715,6 +734,9 @@ export class GrapitalWorld {
     const coralTrimMat = new THREE.MeshStandardMaterial({ color: 0xf4a261, roughness: 0.55 });
     const tealTrimMat = new THREE.MeshStandardMaterial({ color: 0x2dd4bf, roughness: 0.45 });
     const woodMat = new THREE.MeshStandardMaterial({ color: 0xb07d4f, roughness: 0.82 });
+    const neonMats = [0x38bdf8, 0xfacc15, 0xf43f5e, 0x22d3ee].map((col) =>
+      new THREE.MeshBasicMaterial({ color: col })
+    );
 
     const buildings = [];
 
@@ -853,10 +875,13 @@ export class GrapitalWorld {
         crownTrim.position.set(b.x, podH + midH + crownH, b.z);
         grp.add(crownTrim);
 
-        // Tall Art-Deco Roof Spire
+        // Tall Art-Deco Roof Spire + Glowing Neon Crown Strip!
         const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.95, 11.5, 8), this.assets.materials.chrome);
         spire.position.set(b.x, podH + midH + crownH + 5.75, b.z);
         grp.add(spire);
+        const neonBand = new THREE.Mesh(new THREE.BoxGeometry(cw + 1.35, 0.55, cd + 1.35), neonMats[idx % neonMats.length]);
+        neonBand.position.set(b.x, podH + midH + crownH - 0.6, b.z);
+        grp.add(neonBand);
 
         this._addBoxCollider(b.x, (podH + midH) / 2, b.z, b.w, podH + midH, b.d, true, 'building');
         this._addBoxCollider(b.x, podH + midH + crownH / 2, b.z, cw, crownH, cd, true, 'building');
@@ -957,12 +982,15 @@ export class GrapitalWorld {
         addFacadeBox(grp, b.x, coreH / 2, b.z, coreW, coreH, coreD, 'glass', 0xbae6fd, false);
         addFacadeBox(grp, b.x, coreH + upH / 2, b.z, b.w, upH, b.d, b.style, b.tint, castSh, this.assets.materials.helipad);
 
-        // Crisp white architectural sun-louvers wrapping mid-tower
+        // Crisp white architectural sun-louvers + rooftop neon halo!
         for (const fy of [coreH + 0.3, coreH + upH * 0.5, b.h - 0.3]) {
           const band = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1.2, 0.85, b.d + 1.2), whiteTrim);
           band.position.set(b.x, fy, b.z);
           grp.add(band);
         }
+        const roofNeon = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1.45, 0.45, b.d + 1.45), neonMats[(idx + 1) % neonMats.length]);
+        roofNeon.position.set(b.x, b.h - 0.95, b.z);
+        grp.add(roofNeon);
 
         this._addBoxCollider(b.x, coreH / 2, b.z, coreW, coreH, coreD, true, 'building');
         this._addBoxCollider(b.x, coreH + upH / 2, b.z, b.w, upH, b.d, true, 'building');
@@ -1681,35 +1709,150 @@ export class GrapitalWorld {
     const barge = new THREE.Group();
     const by = WORLD.BARGE_HEIGHT;
 
-    const hull = new THREE.Mesh(new THREE.CylinderGeometry(24, 18, 4.5, 16), this.assets.materials.darkMetal);
+    const hull = new THREE.Mesh(new THREE.CylinderGeometry(24, 18, 4.5, 24), this.assets.materials.darkMetal);
     barge.add(hull);
-    const deck = new THREE.Mesh(new THREE.CylinderGeometry(23.2, 23.2, 0.5, 16), this.assets.materials.concrete);
+
+    // Championship Painted Barge Deck with cobalt/gold arena rings & launch chevrons!
+    const dCanv = document.createElement('canvas');
+    dCanv.width = 512;
+    dCanv.height = 512;
+    const dCtx = dCanv.getContext('2d');
+    dCtx.fillStyle = '#1e293b';
+    dCtx.fillRect(0, 0, 512, 512);
+    dCtx.strokeStyle = '#38bdf8';
+    dCtx.lineWidth = 10;
+    dCtx.beginPath();
+    dCtx.arc(256, 256, 232, 0, Math.PI * 2);
+    dCtx.stroke();
+    dCtx.strokeStyle = '#facc15';
+    dCtx.lineWidth = 8;
+    dCtx.beginPath();
+    dCtx.arc(256, 256, 175, 0, Math.PI * 2);
+    dCtx.stroke();
+    dCtx.fillStyle = '#0f172a';
+    dCtx.beginPath();
+    dCtx.arc(256, 256, 98, 0, Math.PI * 2);
+    dCtx.fill();
+    dCtx.strokeStyle = '#fb923c';
+    dCtx.lineWidth = 6;
+    dCtx.stroke();
+    dCtx.fillStyle = '#fde047';
+    dCtx.font = 'italic 900 32px Impact, sans-serif';
+    dCtx.textAlign = 'center';
+    dCtx.fillText('GRAPITAL', 256, 250);
+    dCtx.fillStyle = '#38bdf8';
+    dCtx.font = 'italic 900 24px Impact, sans-serif';
+    dCtx.fillText('BATTLE BARGE', 256, 280);
+    const deckTex = new THREE.CanvasTexture(dCanv);
+    deckTex.colorSpace = THREE.SRGBColorSpace;
+    const deckMat = new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.55, metalness: 0.25 });
+
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(23.4, 23.4, 0.55, 24), [
+      this.assets.materials.steelYellow,
+      deckMat,
+      this.assets.materials.darkMetal,
+    ]);
     deck.position.y = 2.4;
     deck.receiveShadow = true;
     barge.add(deck);
 
-    // Glowing cyan hover ring
+    // Glowing cyan hover ring underneath barge
     const hoverRing = new THREE.Mesh(
-      new THREE.TorusGeometry(17, 0.9, 10, 32),
+      new THREE.TorusGeometry(17.5, 0.95, 10, 32),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
     );
     hoverRing.rotation.x = Math.PI / 2;
     hoverRing.position.y = -2.4;
     barge.add(hoverRing);
 
-    // Golden Championship Pedestal on Barge Deck (for Lobby Hero Showcase!)
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.8, 0.45, 24), this.assets.materials.gold);
-    ped.position.set(0, 2.85, 0);
-    barge.add(ped);
+    // Illuminated Panoramic Sky-Prow Championship Stage at North Edge (z = -17.0)
+    // Gives an unobstructed view straight down over all of 1.36km Grapital City & Ocean!
+    const stageZ = -17.0;
+    const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 4.1, 0.65, 32), this.assets.materials.darkMetal);
+    tier1.position.set(0, 2.98, stageZ);
+    tier1.receiveShadow = true;
+    barge.add(tier1);
+    const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.75, 0.72, 32), this.assets.materials.gold);
+    tier2.position.set(0, 3.66, stageZ);
+    tier2.receiveShadow = true;
+    barge.add(tier2);
+    const stageTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.05, 2.05, 0.08, 32),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.28, metalness: 0.75 })
+    );
+    stageTop.position.set(0, 4.02, stageZ);
+    stageTop.receiveShadow = true;
+    barge.add(stageTop);
+
+    // Rotating Neon Holo-Rings circling the Lobby Hero!
+    const holoGrp = new THREE.Group();
+    holoGrp.position.set(0, 4.12, stageZ);
+    const rOuter = new THREE.Mesh(
+      new THREE.TorusGeometry(2.55, 0.06, 8, 36),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    rOuter.rotation.x = Math.PI / 2;
+    holoGrp.add(rOuter);
+    const rDash = new THREE.Mesh(
+      new THREE.RingGeometry(2.15, 2.28, 24, 1, 0, Math.PI * 1.35),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    rDash.rotation.x = -Math.PI / 2;
+    rDash.position.y = 0.04;
+    holoGrp.add(rDash);
+    barge.add(holoGrp);
+    this.bargeHoloRing = holoGrp;
+
+    // Sleek Cyan Glass Panorama Rail framing the Sky-Prow (never obscures the skyline!)
+    const railGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(23.1, 23.1, 1.05, 32, 1, true, Math.PI * 0.76, Math.PI * 0.48),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, side: THREE.DoubleSide, roughness: 0.1 })
+    );
+    railGlass.position.y = 3.2;
+    barge.add(railGlass);
+    const railTop = new THREE.Mesh(
+      new THREE.TorusGeometry(23.1, 0.11, 8, 32, Math.PI * 0.48),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    railTop.rotation.x = Math.PI / 2;
+    railTop.rotation.z = Math.PI * 0.26;
+    railTop.position.y = 3.74;
+    barge.add(railTop);
+
+    // Subtle Angled Hero Stage Accent Floodlights
+    for (const sx of [-3.6, 3.6]) {
+      const lamp = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.3, 0.55, 10),
+        this.assets.materials.chrome
+      );
+      lamp.position.set(sx, 2.95, stageZ + 1.8);
+      lamp.rotation.z = sx > 0 ? 0.55 : -0.55;
+      barge.add(lamp);
+      const beam = new THREE.Mesh(
+        new THREE.ConeGeometry(1.4, 5.2, 12, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: sx > 0 ? 0x38bdf8 : 0xfacc15,
+          transparent: true,
+          opacity: 0.11,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      beam.position.set(sx * 0.52, 4.7, stageZ + 0.6);
+      beam.rotation.z = sx > 0 ? 0.52 : -0.52;
+      barge.add(beam);
+    }
 
     if (this.assets.models.cannon) {
       const box = new THREE.Box3().setFromObject(this.assets.models.cannon.scene);
       const scale = 3.2 / Math.max(0.1, box.getSize(new THREE.Vector3()).y);
       for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
+        // Offset by PI/8 so cannons symmetrically flank the panoramic north Sky-Prow!
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
         const c = this.assets.models.cannon.scene.clone(true);
         c.scale.setScalar(scale);
-        c.position.set(Math.cos(a) * 18.5, 2.6, Math.sin(a) * 18.5);
+        c.position.set(Math.cos(a) * 18.8, 2.68, Math.sin(a) * 18.8);
         c.rotation.y = -a + Math.PI / 2;
         barge.add(c);
       }
@@ -1718,6 +1861,116 @@ export class GrapitalWorld {
     barge.position.set(0, by, 0);
     this.scene.add(barge);
     this.bargeGroup = barge;
+  }
+
+  _makeSkyTexture(mode) {
+    if (this.skyCache[mode]) return this.skyCache[mode];
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 512);
+    if (mode === 'sunset') {
+      g.addColorStop(0.0, '#1e1b4b');
+      g.addColorStop(0.28, '#7c2d6e');
+      g.addColorStop(0.46, '#ea580c');
+      g.addColorStop(0.54, '#fde047');
+      g.addColorStop(0.66, '#fb923c');
+      g.addColorStop(1.0, '#312e81');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 1024, 512);
+      // Glowing sunset disc on horizon
+      const sg = ctx.createRadialGradient(512, 266, 8, 512, 266, 130);
+      sg.addColorStop(0, 'rgba(255,250,210,0.95)');
+      sg.addColorStop(0.35, 'rgba(251,146,60,0.55)');
+      sg.addColorStop(1, 'rgba(251,146,60,0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(360, 130, 304, 270);
+    } else {
+      // Starry Cyber Neon Night!
+      g.addColorStop(0.0, '#020617');
+      g.addColorStop(0.35, '#0b1437');
+      g.addColorStop(0.52, '#1e1b4b');
+      g.addColorStop(0.65, '#0f172a');
+      g.addColorStop(1.0, '#020617');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 1024, 512);
+      // Crisp twinkling stars in upper hemisphere
+      const rng = makeRng(9911);
+      for (let i = 0; i < 420; i++) {
+        const sx = rng() * 1024;
+        const sy = rng() * 235;
+        const r = 0.6 + rng() * 1.4;
+        ctx.fillStyle = i % 7 === 0 ? '#7dd3fc' : i % 11 === 0 ? '#fde047' : '#ffffff';
+        ctx.globalAlpha = 0.35 + rng() * 0.65;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // Subtle cyan-magenta city horizon glow
+      const hg = ctx.createLinearGradient(0, 235, 0, 290);
+      hg.addColorStop(0, 'rgba(56,189,248,0)');
+      hg.addColorStop(0.5, 'rgba(56,189,248,0.22)');
+      hg.addColorStop(1, 'rgba(236,72,153,0)');
+      ctx.fillStyle = hg;
+      ctx.fillRect(0, 235, 1024, 55);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.skyCache[mode] = tex;
+    return tex;
+  }
+
+  setAtmosphere(mode, scene, sunLight, hemiLight, bloomPass) {
+    const m = ['noon', 'sunset', 'night'].includes(mode) ? mode : 'noon';
+    if (m === 'sunset') {
+      scene.background = this._makeSkyTexture('sunset');
+      scene.fog = new THREE.FogExp2(0xe29274, 0.00050);
+      scene.environmentIntensity = 0.72;
+      if (sunLight) { sunLight.color.setHex(0xffb067); sunLight.intensity = 2.65; }
+      if (hemiLight) { hemiLight.color.setHex(0xffd0a8); hemiLight.groundColor.setHex(0x523456); hemiLight.intensity = 0.85; }
+      if (this.oceanMat) {
+        this.oceanMat.uniforms.uDeepColor.value.setHex(0x1e2554);
+        this.oceanMat.uniforms.uShallowColor.value.setHex(0x288fa8);
+        this.oceanMat.uniforms.uSkyColor.value.setHex(0xffb37b);
+      }
+      if (bloomPass) bloomPass.strength = 0.32;
+      if (this.assets.materials.billboard) this.assets.materials.billboard.emissiveIntensity = 0.55;
+      if (this.assets.materials.shopfront) this.assets.materials.shopfront.emissiveIntensity = 0.42;
+      for (const sp of this.spotlights) sp.pivot.children[0].material.opacity = 0.19;
+    } else if (m === 'night') {
+      scene.background = this._makeSkyTexture('night');
+      scene.fog = new THREE.FogExp2(0x0b1533, 0.00056);
+      scene.environmentIntensity = 0.36;
+      if (sunLight) { sunLight.color.setHex(0x7cb8ff); sunLight.intensity = 1.25; }
+      if (hemiLight) { hemiLight.color.setHex(0x4c6fb8); hemiLight.groundColor.setHex(0x181c36); hemiLight.intensity = 0.68; }
+      if (this.oceanMat) {
+        this.oceanMat.uniforms.uDeepColor.value.setHex(0x030c24);
+        this.oceanMat.uniforms.uShallowColor.value.setHex(0x0b4b6e);
+        this.oceanMat.uniforms.uSkyColor.value.setHex(0x38bdf8);
+      }
+      if (bloomPass) bloomPass.strength = 0.42;
+      if (this.assets.materials.billboard) this.assets.materials.billboard.emissiveIntensity = 1.05;
+      if (this.assets.materials.shopfront) this.assets.materials.shopfront.emissiveIntensity = 0.85;
+      for (const sp of this.spotlights) sp.pivot.children[0].material.opacity = 0.28;
+    } else {
+      scene.background = this.assets.skyTex || new THREE.Color(0x7fd0ff);
+      scene.fog = new THREE.FogExp2(0xb8e2fc, 0.00044);
+      scene.environmentIntensity = 0.88;
+      if (sunLight) { sunLight.color.setHex(0xfff5d9); sunLight.intensity = 2.48; }
+      if (hemiLight) { hemiLight.color.setHex(0xeef9ff); hemiLight.groundColor.setHex(0x8f7d6a); hemiLight.intensity = 0.94; }
+      if (this.oceanMat) {
+        this.oceanMat.uniforms.uDeepColor.value.setHex(0x055091);
+        this.oceanMat.uniforms.uShallowColor.value.setHex(0x14d4d4);
+        this.oceanMat.uniforms.uSkyColor.value.setHex(0x9be6ff);
+      }
+      if (bloomPass) bloomPass.strength = 0.22;
+      if (this.assets.materials.billboard) this.assets.materials.billboard.emissiveIntensity = 0.25;
+      if (this.assets.materials.shopfront) this.assets.materials.shopfront.emissiveIntensity = 0.14;
+      for (const sp of this.spotlights) sp.pivot.children[0].material.opacity = 0.12;
+    }
   }
 
   _buildStormRing() {
@@ -1826,6 +2079,13 @@ export class GrapitalWorld {
         sp.pivot.rotation.y = sp.baseYaw + Math.sin(elapsed * 0.55 + sp.phase) * 0.45;
         sp.pivot.rotation.x = 0.28 + Math.cos(elapsed * 0.38 + sp.phase) * 0.12;
       }
+    }
+    if (this.bargeHoloRing && this.bargeGroup?.visible) {
+      this.bargeHoloRing.rotation.y = elapsed * 0.9;
+    }
+    if (this.arenaCrown) {
+      this.arenaCrown.rotation.y = elapsed * 0.85;
+      this.arenaCrown.position.y = 20.6 + Math.sin(elapsed * 1.8) * 0.65;
     }
 
     // Distance-cull distant parked cars, lamps, hydrants & carts every 0.25s without touching visuals in view!

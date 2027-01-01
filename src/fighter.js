@@ -67,6 +67,7 @@ export class Fighter {
     this.magPickupCooldown = 0; // Prevents bots from re-picking up dropped skill magazines!
     this.chargeTime = 0;        // Left-Click charged heavy strike timer
     this._chargeSparkTimer = 0;
+    this.blockStartTime = 0;    // Perfect Parry timing window (0.23s!)
     this.moveSerial = 0;        // Increments per started attack for AI reaction tracking
     this.airDodgeUsed = false;  // Allows 1 authentic Rumbleverse mid-air dodge per jump!
     this.emoteCooldown = 0;
@@ -858,9 +859,10 @@ export class Fighter {
     this._aimAndLunge(
       allFighters,
       aimYaw,
-      move.id === 'javelin_tackle' ? 21.0 : move.id === 'atomic_punch' || move.id === 'dolphin_dive' ? 17.5 : move.isGrab ? 13.5 : 10.8
+      move.id === 'javelin_tackle' ? 21.0 : move.id === 'lightning_lariat' ? 19.5 : move.id === 'atomic_punch' || move.id === 'dolphin_dive' ? 17.5 : move.id === 'meteor_slam' ? 15.0 : move.isGrab ? 13.5 : 10.8
     );
     if (move.id === 'uppercut') this.vel.y = 13.5;
+    else if (move.id === 'meteor_slam') this.vel.y = 11.5;
     else if (move.id === 'diamond_crusher') this.vel.y = 8.0;
     else if (move.id === 'dolphin_dive') this.vel.y = 4.2;
     else if (move.id === 'atomic_punch') this.vel.y = 2.2;
@@ -1007,6 +1009,7 @@ export class Fighter {
     if (active && (this.state === 'idle' || this.state === 'charge_strike') && this.grounded && this.stamina > 8) {
       this.chargeTime = 0;
       this.state = 'block';
+      this.blockStartTime = performance.now();
     } else if (!active && this.state === 'block') {
       this.state = 'idle';
     }
@@ -1323,11 +1326,30 @@ export class Fighter {
 
       this.hitTargets.add(target.id);
 
-      // Block Check
+      // Block & PERFECT PARRY Check (blocking within 0.23s of a Strike counters & stuns attacker!)
       if (target.state === 'block' && m.type === MOVE_TYPE.STRIKE) {
+        const parryAge = (performance.now() - (target.blockStartTime || 0)) / 1000;
+        const pushDir = new THREE.Vector3(dx, 0, dz).normalize();
+        if (parryAge <= 0.23) {
+          this.vel.set(-pushDir.x * 11.5, 4.5, -pushDir.z * 11.5);
+          this.state = 'stun';
+          this.stateTimer = 0;
+          this.stateDuration = 1.25;
+          this.currentMove = null;
+          if (!target.superstarActive) target.superMeter = Math.min(100, target.superMeter + 12);
+          if (this.isPlayer || target.isPlayer) {
+            const pPos = target.pos.clone().add(new THREE.Vector3(0, 1.25, 0));
+            this.vfx.spawnShockwave(target.pos, 0x22d3ee, 5.8, 0.35);
+            this.vfx.spawnHitSparks(pPos, 0x22d3ee, 24, 11);
+            this.vfx.spawnFloatingText(target.pos, '🛡️ MÜKEMMEL PARRY! (+12% SÜPER)', '#22d3ee', true);
+            this.audio.playParry();
+            onHitStop(0.095, 0.82);
+            target.onCombatEvent?.('perfect_parry', { attacker: this });
+          }
+          continue;
+        }
         const stamDmg = m.staminaDrain || m.damage * 0.16;
         target.stamina = Math.max(0, target.stamina - stamDmg);
-        const pushDir = new THREE.Vector3(dx, 0, dz).normalize();
         target.vel.x = pushDir.x * 5.0;
         target.vel.z = pushDir.z * 5.0;
         if (this.isPlayer || target.isPlayer) {
@@ -1386,6 +1408,12 @@ export class Fighter {
         onHitStop,
         m.isWeapon
       );
+
+      if (m.isCraterSlam && (this.isPlayer || target.isPlayer)) {
+        this.vfx.spawnShockwave(target.pos, 0xff4d00, 7.8, 0.45);
+        this.vfx.spawnCrater(target.pos, 5.2, 0xff4d00);
+        this.audio.playMeteorImpact();
+      }
 
       if (m.isWeapon && this.heldWeapon) {
         this.heldWeapon.usesLeft--;
@@ -2102,7 +2130,7 @@ export class Fighter {
     // Crisp 3D Speed / Energy Trails during high-velocity moves & Superstar mode!
     if (this.isPlayer && this.trailTimer <= 0) {
       const isDive = this.skydiving || (this.state === 'attack' && this.currentMove?.isAirSlam);
-      const isPowerMove = this.state === 'attack' && (this.currentMove?.anim === 'spear_lunge' || this.currentMove?.anim === 'dolphin_dive' || this.currentMove?.anim === 'atomic_punch' || this.currentMove?.anim === 'uppercut' || this.currentMove?.anim === 'charged_chop');
+      const isPowerMove = this.state === 'attack' && (this.currentMove?.anim === 'spear_lunge' || this.currentMove?.anim === 'dolphin_dive' || this.currentMove?.anim === 'atomic_punch' || this.currentMove?.anim === 'uppercut' || this.currentMove?.anim === 'charged_chop' || this.currentMove?.anim === 'meteor_slam' || this.currentMove?.anim === 'lariat');
       const isFastAir = !this.grounded && this.vel.y > 14;
       if (isDive) {
         this.vfx.spawnTrailPuff(this.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), this.skydiving ? 0x7dd3fc : 0xf97316, 0.72, 0.30);

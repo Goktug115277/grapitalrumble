@@ -1,7 +1,7 @@
 // Authentic Rumbleverse Lobby, Locker (Dolap), Move Guide, Broadcast HUD,
 // Compass + District Banner, 1.36km Full-Island Radar Minimap & Rumbler Report
 
-import { PERKS, WORLD, DISTRICTS, SPECIAL_MOVE_LIST } from './config.js';
+import { PERKS, WORLD, DISTRICTS, SPECIAL_MOVE_LIST, RANK_TIERS } from './config.js';
 
 export class HUDManager {
   constructor() {
@@ -65,6 +65,10 @@ export class HUDManager {
       fxVignette: document.getElementById('fx-vignette'),
       fxSuperstar: document.getElementById('fx-superstar'),
       fxSpeedlines: document.getElementById('fx-speedlines'),
+      fxImpactFlash: document.getElementById('fx-impact-flash'),
+      fxHitDir: document.getElementById('fx-hit-dir'),
+      fpsBadge: document.getElementById('fps-badge'),
+      lobbyRankBadge: document.getElementById('lobby-rank-badge'),
       announcerBanner: document.getElementById('announcer-banner'),
       announcerTitle: document.getElementById('announcer-title'),
       announcerSub: document.getElementById('announcer-sub'),
@@ -96,6 +100,8 @@ export class HUDManager {
     this.districtBannerTimeout = null;
     this.announcerTimeout = null;
     this.hitFlashTimeout = null;
+    this.impactFlashTimeout = null;
+    this.hitDirTimeout = null;
 
     // Performance caches: zero redundant DOM mutations + offscreen static map cache!
     this._cache = {};
@@ -118,8 +124,48 @@ export class HUDManager {
   }
 
   updateCareerBadge(stats) {
-    if (!this.el.careerStats || !stats) return;
-    this.el.careerStats.textContent = `🏆 ${stats.wins || 0} Galibiyet · 🎮 ${stats.matches || 0} Maç · ⚡ ${stats.kos || 0} K.O. · 💥 En İyi: ${Math.round(stats.bestDmg || 0)}`;
+    if (!stats) return;
+    if (this.el.careerStats) {
+      this.el.careerStats.textContent = `🏆 ${stats.wins || 0} Galibiyet · 🎮 ${stats.matches || 0} Maç · ⚡ ${stats.kos || 0} K.O. · 💥 En İyi: ${Math.round(stats.bestDmg || 0)}`;
+    }
+    if (this.el.lobbyRankBadge) {
+      const score = (stats.wins || 0) * 5 + (stats.kos || 0) + Math.floor((stats.matches || 0) * 0.5);
+      let tier = RANK_TIERS[0];
+      for (const t of RANK_TIERS) {
+        if (score >= t.minScore) tier = t;
+      }
+      this.el.lobbyRankBadge.textContent = tier.title;
+      this.el.lobbyRankBadge.style.color = tier.color;
+      this.el.lobbyRankBadge.style.borderColor = tier.color;
+    }
+  }
+
+  triggerImpactFlash(color = 'rgba(250, 204, 21, 0.34)') {
+    const el = this.el.fxImpactFlash;
+    if (!el) return;
+    el.style.background = `radial-gradient(circle at 50% 50%, ${color} 0%, transparent 72%)`;
+    el.style.opacity = '1';
+    clearTimeout(this.impactFlashTimeout);
+    this.impactFlashTimeout = setTimeout(() => {
+      if (this.el.fxImpactFlash) this.el.fxImpactFlash.style.opacity = '0';
+    }, 150);
+  }
+
+  triggerHitDirection(angleRad) {
+    const el = this.el.fxHitDir;
+    if (!el) return;
+    const deg = (angleRad * 180) / Math.PI;
+    el.style.transform = `translate(-50%, -50%) rotate(${deg.toFixed(1)}deg)`;
+    el.style.opacity = '1';
+    clearTimeout(this.hitDirTimeout);
+    this.hitDirTimeout = setTimeout(() => {
+      if (this.el.fxHitDir) this.el.fxHitDir.style.opacity = '0';
+    }, 620);
+  }
+
+  updateFPS(fps) {
+    if (!this.el.fpsBadge) return;
+    this._setText('fps', this.el.fpsBadge, `${Math.round(fps)} FPS`);
   }
 
   updateSquadHUD(humanFighters, localPlayer) {

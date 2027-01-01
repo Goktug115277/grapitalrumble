@@ -363,6 +363,47 @@ export const SPECIAL_MOVES = {
     color: '#f97316',
     desc: 'Süper güçlü roket tekmesi! Rakibi blok öteye veya denize uçurur.',
   },
+  meteor_slam: {
+    id: 'meteor_slam',
+    name: 'Meteor Slam',
+    trName: '☄️ Meteor Çakışı',
+    type: MOVE_TYPE.STRIKE,
+    priority: PRIORITY.POWER_STRIKE,
+    rarity: 'epic',
+    damage: 280,
+    staminaCost: 26,
+    range: 5.2,
+    startup: 0.20,
+    active: 0.28,
+    recovery: 0.36,
+    knockback: 22.0,
+    launchY: 13.5,
+    wallSplat: true,
+    isCraterSlam: true,
+    anim: 'meteor_slam',
+    color: '#ff4d00',
+    desc: 'EFSANE GÜÇ VURUŞU! Zıplayıp alevli şok dalgasıyla yere krater açar!',
+  },
+  lightning_lariat: {
+    id: 'lightning_lariat',
+    name: 'Lightning Lariat',
+    trName: '⚡ Şimşek Lariat',
+    type: MOVE_TYPE.STRIKE,
+    priority: PRIORITY.SPECIAL_STRIKE,
+    rarity: 'epic',
+    damage: 255,
+    staminaCost: 24,
+    range: 4.7,
+    startup: 0.14,
+    active: 0.26,
+    recovery: 0.32,
+    knockback: 27.0,
+    launchY: 9.5,
+    wallSplat: true,
+    anim: 'lariat',
+    color: '#38bdf8',
+    desc: 'Şimşek hızında dönerek kol darbesi — rakipleri gökdelene fırlatır!',
+  },
 };
 
 export const SPECIAL_MOVE_LIST = Object.values(SPECIAL_MOVES);
@@ -399,6 +440,16 @@ export const LOCKER_OUTFITS = [
   { id: 'sunset_flame', name: 'Alev Fırtınası', primary: 0xea580c, accent: 0xfef08a, gloves: 0xdc2626, belt: 0xffd700 },
   { id: 'arctic_pro', name: 'Buz Gladyatörü', primary: 0xe2e8f0, accent: 0x38bdf8, gloves: 0x1e3a8a, belt: 0x94a3b8 },
   { id: 'shadow_boss', name: 'Gölge Patron', primary: 0x18181b, accent: 0xf97316, gloves: 0xf97316, belt: 0xffd700 },
+  { id: 'inferno_king', name: '🔥 Cehennem Kralı', primary: 0x1c1917, accent: 0xff4d00, gloves: 0xfacc15, belt: 0xff4d00 },
+  { id: 'cosmic_titan', name: '🌌 Kozmik Titan', primary: 0x3b0764, accent: 0x38bdf8, gloves: 0xc084fc, belt: 0x22d3ee },
+];
+
+export const RANK_TIERS = [
+  { minScore: 0, title: '🥉 ÇAYLAK GÜREŞÇİ', color: '#cbd5e1' },
+  { minScore: 3, title: '🥈 SOKAK SAVAŞÇISI', color: '#38bdf8' },
+  { minScore: 10, title: '🥇 ARENA GLADYATÖRÜ', color: '#facc15' },
+  { minScore: 25, title: '💎 GRAPITAL EFSANESİ', color: '#c084fc' },
+  { minScore: 50, title: '👑 ŞAMPİYONLAR ŞAMPİYONU', color: '#fb923c' },
 ];
 
 export const LOCKER_MODELS = [
