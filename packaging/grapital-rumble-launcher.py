@@ -23,6 +23,9 @@ if not os.path.isdir(APP_DIR):
     APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 MUSIC_DIR = os.path.join(APP_DIR, 'assets', 'music')
+DATA_HOME = os.path.join(os.path.expanduser('~'), '.local', 'share', 'grapital-rumble')
+SAVE_FILE = os.path.join(DATA_HOME, 'save.json')
+DEFAULT_PORT = 38765
 RANGE_RE = re.compile(r'bytes=(\d*)-(\d*)')
 
 
@@ -47,7 +50,25 @@ class AppHandler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=APP_DIR, **kwargs)
 
     def do_GET(self):
-        if self.path == '/api/music':
+        req_path = self.path.split('?', 1)[0]
+        if req_path == '/api/save':
+            payload = b'{}'
+            if os.path.isfile(SAVE_FILE):
+                try:
+                    with open(SAVE_FILE, 'rb') as fp:
+                        raw = fp.read()
+                    json.loads(raw.decode('utf-8'))
+                    payload = raw
+                except Exception:
+                    payload = b'{}'
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        if req_path == '/api/music':
             tracks = {}
             if os.path.isdir(MUSIC_DIR):
                 for fn in sorted(os.listdir(MUSIC_DIR)):
@@ -107,6 +128,37 @@ class AppHandler(http.server.SimpleHTTPRequestHandler):
 
         super().do_GET()
 
+    def do_POST(self):
+        req_path = self.path.split('?', 1)[0]
+        if req_path == '/api/save':
+            try:
+                length = int(self.headers.get('Content-Length', '0') or '0')
+                if length <= 0 or length > 262144:
+                    self.send_response(400)
+                    self.end_headers()
+                    return
+                body = self.rfile.read(length)
+                data = json.loads(body.decode('utf-8'))
+                if not isinstance(data, dict):
+                    raise ValueError('Expected JSON object')
+                os.makedirs(DATA_HOME, exist_ok=True)
+                tmp_path = SAVE_FILE + '.tmp'
+                with open(tmp_path, 'w', encoding='utf-8') as fp:
+                    json.dump(data, fp, ensure_ascii=False, indent=2)
+                os.replace(tmp_path, SAVE_FILE)
+                ok = b'{"ok":true}'
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(ok)))
+                self.end_headers()
+                self.wfile.write(ok)
+            except Exception:
+                self.send_response(400)
+                self.end_headers()
+            return
+        self.send_response(404)
+        self.end_headers()
+
     def end_headers(self):
         self.send_header('Accept-Ranges', 'bytes')
         self.send_header('Cache-Control', 'no-cache')
@@ -156,7 +208,12 @@ def main():
     parser.add_argument('--check', action='store_true', help='Verify assets & local server without opening a window')
     args = parser.parse_args()
 
-    httpd = ThreadingHTTPServer(('127.0.0.1', 0), AppHandler)
+    # Use a stable loopback port so browser localStorage origin stays identical across launches,
+    # while /api/save also persists directly to ~/.local/share/grapital-rumble/save.json!
+    try:
+        httpd = ThreadingHTTPServer(('127.0.0.1', DEFAULT_PORT), AppHandler)
+    except OSError:
+        httpd = ThreadingHTTPServer(('127.0.0.1', 0), AppHandler)
     port = httpd.server_address[1]
     url = f'http://127.0.0.1:{port}/'
 
@@ -171,7 +228,7 @@ def main():
         httpd.shutdown()
         return 0
 
-    data_home = os.path.join(os.path.expanduser('~'), '.local', 'share', 'grapital-rumble')
+    data_home = DATA_HOME
     chrome_profile = os.path.join(data_home, 'chrome-profile')
     os.makedirs(chrome_profile, exist_ok=True)
 

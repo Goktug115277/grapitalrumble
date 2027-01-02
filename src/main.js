@@ -68,6 +68,7 @@ class RumbleverseGame {
     this.loot = null;
 
     // Career Persistence & Locker Config (restores ALL saved settings, nick, character & stats!)
+    this._hasDiskSaveApi = false;
     this.career = this._loadCareer();
     this.mode = 'loading'; // 'loading' | 'menu' | 'cannon' | 'playing' | 'ended'
     this.activeTab = 'play'; // 'play' | 'locker' | 'moves' | 'settings'
@@ -386,8 +387,52 @@ class RumbleverseGame {
       this.career.sfxVolume = this.audio.sfxVolume;
       this.career.soundEnabled = this.audio.enabled;
       this.career.mouseSens = this.mouseSens;
-      localStorage.setItem('grapital_rumble_career_v1', JSON.stringify(this.career));
+      const json = JSON.stringify(this.career);
+      localStorage.setItem('grapital_rumble_career_v1', json);
       this.hud.updateCareerBadge(this.career);
+      if (this._hasDiskSaveApi) {
+        fetch('/api/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: json,
+          keepalive: true,
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  async _syncDiskSaveOnBoot() {
+    const host = window.location.hostname;
+    if (host !== '127.0.0.1' && host !== 'localhost') return;
+    try {
+      const resp = await fetch('/api/save', { cache: 'no-store' });
+      if (!resp.ok) return;
+      const ct = resp.headers.get('content-type') || '';
+      if (!ct.includes('json')) return;
+      this._hasDiskSaveApi = true;
+      const disk = await resp.json();
+      if (disk && typeof disk === 'object' && Object.keys(disk).length > 0) {
+        this.career = { ...this.career, ...disk };
+        this.gameMode = this.career.gameMode || 'solo';
+        this.botDifficulty = this.career.botDifficulty || 'normal';
+        this.selectedBotCount = [20, 30, 40, 60, 80].includes(this.career.botCount) ? this.career.botCount : 30;
+        this.quality = ['medium', 'high', 'ultra'].includes(this.career.quality) ? this.career.quality : 'high';
+        this.timeOfDay = ['noon', 'sunset', 'night'].includes(this.career.timeOfDay) ? this.career.timeOfDay : 'noon';
+        this.mouseSens = typeof this.career.mouseSens === 'number' ? this.career.mouseSens : 0.0028;
+        this.selectedModelId = this.career.modelId || 'Soldier';
+        this.selectedOutfit = LOCKER_OUTFITS.find((o) => o.id === this.career.outfitId) || LOCKER_OUTFITS[0];
+        this.myNick = (this.career.nick || 'OYUNCU').trim().slice(0, 14) || 'OYUNCU';
+        this.audio.setMusicVolume(typeof this.career.musicVolume === 'number' ? this.career.musicVolume : 0.42);
+        this.audio.setSfxVolume(typeof this.career.sfxVolume === 'number' ? this.career.sfxVolume : 0.72);
+        this.audio.enabled = this.career.soundEnabled !== false;
+        localStorage.setItem('grapital_rumble_career_v1', JSON.stringify(this.career));
+        this._buildLockerUI();
+        this._applySavedSettingsToUI();
+        this.hud.updateCareerBadge(this.career);
+      } else {
+        // Seed disk save file from current localStorage if file didn't exist yet
+        this._saveCareer();
+      }
     } catch (_) {}
   }
 
@@ -451,6 +496,7 @@ class RumbleverseGame {
   }
 
   async _boot() {
+    await this._syncDiskSaveOnBoot();
     await this.assets.loadAll((pct, label) => this.hud.setLoading(pct, label));
 
     if (this.assets.envMap) {
@@ -988,6 +1034,13 @@ class RumbleverseGame {
 
   _bindEvents() {
     window.addEventListener('resize', () => this._onResize());
+    window.addEventListener('beforeunload', () => {
+      if (this._hasDiskSaveApi && navigator.sendBeacon) {
+        try {
+          navigator.sendBeacon('/api/save', new Blob([JSON.stringify(this.career)], { type: 'application/json' }));
+        } catch (_) {}
+      }
+    });
 
     // Start Rumbleverse OST automatically on first user gesture anywhere!
     const unlockAudio = () => {
