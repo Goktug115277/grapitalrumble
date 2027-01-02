@@ -23,6 +23,7 @@ import { Fighter } from './fighter.js';
 import { BotController } from './ai.js';
 import { HUDManager } from './hud.js';
 import { SquadNetwork, MAX_SQUAD } from './network.js';
+import { GamepadManager, PS } from './gamepad.js';
 
 class RumbleverseGame {
   constructor() {
@@ -150,11 +151,16 @@ class RumbleverseGame {
     this.mouseDown = { left: false, right: false };
     this.leftPressTime = 0;
     this.leftCharging = false;
+    this.gamepad = new GamepadManager();
+    this.gpSquareDown = false;
+    this.gpSquarePressTime = 0;
+    this.gpSquareCharging = false;
     this.clock = new THREE.Clock();
     this.elapsed = 0;
 
     this._buildLockerUI();
     this._bindNetworkEvents();
+    this._bindGamepadEvents();
     this._applySavedSettingsToUI();
     this.hud.updateCareerBadge(this.career);
     this._bindEvents();
@@ -1164,7 +1170,7 @@ class RumbleverseGame {
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === this.canvas;
       if (this.mode === 'playing' && !this.paused) {
-        this.hud.setPointerHint(!this.pointerLocked);
+        this.hud.setPointerHint(!this.pointerLocked && !this.gamepad.connected);
       } else {
         this.hud.setPointerHint(false);
       }
@@ -1530,8 +1536,280 @@ class RumbleverseGame {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) move.sub(fwd);
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) move.add(right);
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) move.sub(right);
-    if (move.lengthSq() > 0) move.normalize();
+    if (this.gamepad.connected && this.gamepad.leftStick.mag > 0) {
+      move.addScaledVector(right, this.gamepad.leftStick.x);
+      move.addScaledVector(fwd, -this.gamepad.leftStick.y);
+    }
+    if (move.lengthSq() > 1) move.normalize();
     return move;
+  }
+
+  _bindGamepadEvents() {
+    const badge = document.getElementById('gamepad-badge');
+    const syncBadge = (connected, label) => {
+      if (badge) {
+        badge.classList.toggle('hidden', !connected);
+        if (connected) badge.textContent = `🎮 ${label.toUpperCase()}`;
+      }
+      if (this.mode === 'playing' && !this.paused) {
+        this.hud.setPointerHint(!this.pointerLocked && !connected);
+      }
+    };
+    this.gamepad.onConnectionChange = (connected, label) => {
+      syncBadge(connected, label);
+      if (connected) {
+        this.gamepad.rumble(140, 0.35, 0.45);
+        if (this.mode === 'playing' || this.mode === 'cannon') {
+          this.hud.showAnnouncer(`🎮 ${label.toUpperCase()} BAĞLANDI!`, 'Sol Analog: Hareket · Sağ Analog: Kamera · □ Vur · △ Kap · L2 Blok · R2 Koş', '#38bdf8', 3200);
+        }
+      } else if (this.mode === 'playing') {
+        this.hud.showAnnouncer('🎮 KONTROLCÜ BAĞLANTISI KESİLDİ', 'Klavye ve fare ile devam edebilirsin', '#f59e0b', 2400);
+      }
+    };
+  }
+
+  _pollGamepad(rawDt) {
+    if (!this.gamepad.poll()) {
+      this.gpSquareDown = false;
+      this.gpSquareCharging = false;
+      this.gpSquarePressTime = 0;
+      return;
+    }
+
+    if (this.gamepad.anyButtonJustPressed()) {
+      this.audio.init();
+    }
+
+    // 1. LOBBY MENU CONTROLS
+    if (this.mode === 'menu') {
+      if (Math.abs(this.gamepad.rightStick.x) > 0.05) {
+        this.lobbyYaw += this.gamepad.rightStick.x * 2.8 * rawDt;
+      }
+      const tabs = ['play', 'locker', 'moves', 'settings'];
+      if (this.gamepad.justPressed(PS.L1) || this.gamepad.justPressed(PS.R1)) {
+        const cur = Math.max(0, tabs.indexOf(this.activeTab));
+        const dir = this.gamepad.justPressed(PS.R1) ? 1 : -1;
+        const nextTab = tabs[(cur + dir + tabs.length) % tabs.length];
+        document.querySelector(`.nav-tab[data-tab="${nextTab}"]`)?.click();
+      }
+      if (this.gamepad.justPressed(PS.TRIANGLE)) {
+        this.lobbyFighter?.triggerLobbyEmote();
+      }
+      if (this.gamepad.justPressed(PS.CROSS) && this.activeTab === 'play') {
+        this.startMatch();
+      }
+      return;
+    }
+
+    // 2. END SCREEN CONTROLS
+    if (this.mode === 'ended') {
+      if (this.gamepad.justPressed(PS.CROSS)) this.startMatch();
+      else if (this.gamepad.justPressed(PS.CIRCLE)) this.returnToLobby();
+      return;
+    }
+
+    // 3. PAUSE MODAL CONTROLS
+    if (this.paused) {
+      if (
+        this.gamepad.justPressed(PS.OPTIONS) ||
+        this.gamepad.justPressed(PS.CROSS) ||
+        this.gamepad.justPressed(PS.CIRCLE)
+      ) {
+        this.paused = false;
+        this.hud.setPauseVisible(false);
+      }
+      return;
+    }
+
+    // 4. BATTLE BARGE CANNON AIMING
+    if (this.mode === 'cannon') {
+      const aimSpeed = 420 * rawDt;
+      const sx = Math.abs(this.gamepad.leftStick.x) > Math.abs(this.gamepad.rightStick.x)
+        ? this.gamepad.leftStick.x : this.gamepad.rightStick.x;
+      const sy = Math.abs(this.gamepad.leftStick.y) > Math.abs(this.gamepad.rightStick.y)
+        ? this.gamepad.leftStick.y : this.gamepad.rightStick.y;
+      if (Math.abs(sx) > 0.01) this.cannonAimX += sx * aimSpeed;
+      if (Math.abs(sy) > 0.01) this.cannonAimZ += sy * aimSpeed;
+      if (this.gamepad.justPressed(PS.CROSS) || this.gamepad.justPressed(PS.R2)) {
+        this.gamepad.rumble(220, 0.6, 0.9);
+        this.firePlayerCannon();
+      }
+      return;
+    }
+
+    // 5. LIVE BATTLE ROYALE GAMEPLAY!
+    if (this.mode !== 'playing' || !this.player || !this.player.alive) return;
+
+    // Pause / Back
+    if (this.gamepad.justPressed(PS.OPTIONS)) {
+      if (this.hud.tacMapOpen) {
+        this.hud.setTacMapOpen(false);
+      } else if (this.pendingMagazinePickup) {
+        this.closeSkillSlotPicker();
+      } else {
+        this.paused = true;
+        this.hud.setPauseVisible(true);
+        if (document.pointerLockElement) document.exitPointerLock?.();
+      }
+      return;
+    }
+
+    // Tactical Map (Share or Touchpad)
+    if (this.gamepad.justPressed(PS.SHARE) || this.gamepad.justPressed(PS.TOUCHPAD)) {
+      if (this.pendingMagazinePickup) {
+        this.closeSkillSlotPicker();
+      } else {
+        this.hud.setTacMapOpen(!this.hud.tacMapOpen);
+        this.audio.playUIClick();
+      }
+      return;
+    }
+
+    // Skill Magazine Slot Picker (L1 = Q Left Slot, R1 = E Right Slot, ○ = Cancel)
+    if (this.pendingMagazinePickup) {
+      if (this.gamepad.justPressed(PS.L1)) {
+        this.confirmSkillSlot(0);
+        return;
+      }
+      if (this.gamepad.justPressed(PS.R1)) {
+        this.confirmSkillSlot(1);
+        return;
+      }
+      if (this.gamepad.justPressed(PS.CIRCLE)) {
+        this.closeSkillSlotPicker();
+        return;
+      }
+    }
+
+    // Right Stick 360° Smooth Camera (scales with user sensitivity)
+    if (this.gamepad.rightStick.mag > 0) {
+      const sensScale = this.mouseSens / 0.0028;
+      this.camYaw -= this.gamepad.rightStick.x * 2.9 * sensScale * rawDt;
+      this.camPitch = THREE.MathUtils.clamp(
+        this.camPitch + this.gamepad.rightStick.y * 2.15 * sensScale * rawDt,
+        -0.22,
+        1.15
+      );
+    }
+
+    const aimYaw = this.getCameraForwardYaw();
+    const gpSprinting = this.gamepad.isDown(PS.R2) || this.gamepad.isDown(PS.L3) || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+
+    // ✕ (Cross): Jump (Hold = Wall Climb!)
+    if (this.gamepad.justPressed(PS.CROSS)) {
+      this.player.jump();
+    }
+
+    // ○ (Circle): Dodge / Air-Dodge (or close TacMap)
+    if (this.gamepad.justPressed(PS.CIRCLE)) {
+      if (this.hud.tacMapOpen) {
+        this.hud.setTacMapOpen(false);
+      } else {
+        this.player.startDodge(this._getPlayerMoveVec());
+      }
+    }
+
+    // □ (Square): 3-Hit Combo on tap, Hold >= 150ms = Charged Heavy Strike!
+    if (this.gamepad.justPressed(PS.SQUARE)) {
+      this.gpSquareDown = true;
+      if (!this.player.grounded || gpSprinting || this.player.state === 'attack') {
+        this.gpSquarePressTime = 0;
+        this.gpSquareCharging = false;
+        this.player.startBasicStrike(gpSprinting, this.fighters, aimYaw);
+        this.gamepad.rumble(70, 0.25, 0.35);
+      } else {
+        this.gpSquarePressTime = performance.now();
+        this.gpSquareCharging = false;
+      }
+    }
+    if (
+      this.gpSquareDown &&
+      !this.gpSquareCharging &&
+      this.gpSquarePressTime > 0 &&
+      performance.now() - this.gpSquarePressTime >= 150
+    ) {
+      if (this.player.canAct() && this.player.grounded && this.player.state === 'idle') {
+        this.player.startChargeStrike();
+        this.gpSquareCharging = true;
+        this.gamepad.rumble(90, 0.2, 0.3);
+      }
+    }
+    if (this.gamepad.justReleased(PS.SQUARE) && this.gpSquareDown) {
+      const heldMs = performance.now() - this.gpSquarePressTime;
+      if (this.gpSquareCharging || this.player.state === 'charge_strike') {
+        this.player.releaseChargeStrike(this.fighters, aimYaw);
+        this.gamepad.rumble(180, 0.55, 0.85);
+      } else if (this.gpSquarePressTime > 0 && heldMs < 350) {
+        this.player.startBasicStrike(gpSprinting, this.fighters, aimYaw);
+        this.gamepad.rumble(65, 0.22, 0.30);
+      }
+      this.gpSquareDown = false;
+      this.gpSquareCharging = false;
+      this.gpSquarePressTime = 0;
+    }
+
+    // △ (Triangle): Red Unblockable Vicious Grab / Suplex
+    if (this.gamepad.justPressed(PS.TRIANGLE)) {
+      this.player.startViciousGrab(this.fighters, aimYaw);
+      this.gamepad.rumble(110, 0.35, 0.55);
+    }
+
+    // L1 + R1 together: Activate Superstar Mode!
+    if (this.gamepad.justPressedL1R1()) {
+      this.player.activateSuperstar();
+      this.gamepad.rumble(260, 0.7, 1.0);
+    } else {
+      // L1: Special Move 1 (Q Slot) | R1: Special Move 2 (E Slot)
+      if (this.gamepad.justPressed(PS.L1)) {
+        this.player.startSpecialMove(0, this.fighters, aimYaw);
+        this.gamepad.rumble(120, 0.4, 0.6);
+      }
+      if (this.gamepad.justPressed(PS.R1)) {
+        this.player.startSpecialMove(1, this.fighters, aimYaw);
+        this.gamepad.rumble(120, 0.4, 0.6);
+      }
+    }
+
+    // R3 or D-Pad Left: Pickup / Interact (F)
+    if (this.gamepad.justPressed(PS.R3) || this.gamepad.justPressed(PS.DPAD_LEFT)) {
+      const pick = this.loot.findNearestPickup(this.player.pos, 3.8);
+      if (pick) {
+        if (pick.kind === 'magazine') {
+          this.openSkillSlotPicker(pick);
+        } else {
+          this.player.pickupItem(pick);
+          this.gamepad.rumble(75, 0.25, 0.25);
+        }
+      }
+    }
+
+    // D-Pad Right: Throw Held Weapon (R)
+    if (this.gamepad.justPressed(PS.DPAD_RIGHT)) {
+      const proj = this.player.throwHeldWeapon(this.fighters, aimYaw);
+      if (proj) {
+        this.projectiles.push(proj);
+        this.gamepad.rumble(110, 0.4, 0.5);
+      }
+    }
+
+    // D-Pad Down: Use first non-empty Pocket item (Roasted Chicken, etc.)
+    if (this.gamepad.justPressed(PS.DPAD_DOWN)) {
+      const idx = this.player.pockets?.findIndex((p) => Boolean(p)) ?? -1;
+      if (idx >= 0) {
+        this.player.usePocket(idx);
+        this.gamepad.rumble(80, 0.2, 0.25);
+      }
+    }
+
+    // D-Pad Up: Superstar if ready, otherwise Champion Emote!
+    if (this.gamepad.justPressed(PS.DPAD_UP)) {
+      if (this.player.superMeter >= 100 && !this.player.superActive) {
+        this.player.activateSuperstar();
+        this.gamepad.rumble(260, 0.7, 1.0);
+      } else {
+        this.player.startEmote();
+      }
+    }
   }
 
   // ===================== MASTER LOOP =====================
@@ -1555,6 +1833,9 @@ class RumbleverseGame {
       this._renderScene();
       return;
     }
+
+    // Poll PlayStation (DualSense / DualShock) & Standard Gamepad if connected
+    this._pollGamepad(rawDt);
 
     // 1. LIVE 3D RUMBLEVERSE BATTLE BARGE SKY-PROW LOBBY!
     if (this.mode === 'menu') {
@@ -1659,9 +1940,9 @@ class RumbleverseGame {
     // 3. LIVE BATTLE ROYALE GAMEPLAY!
     if (this.player && this.player.alive && this.mode === 'playing') {
       const moveVec = this._getPlayerMoveVec();
-      const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-      const blocking = this.keys.has('KeyC') || this.keys.has('ControlLeft');
-      const holdClimb = this.keys.has('Space');
+      const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.gamepad.isDown(PS.R2) || this.gamepad.isDown(PS.L3);
+      const blocking = this.keys.has('KeyC') || this.keys.has('ControlLeft') || this.gamepad.isDown(PS.L2);
+      const holdClimb = this.keys.has('Space') || this.gamepad.isDown(PS.CROSS);
 
       if (this.keys.has('KeyJ')) this.camYaw += 2.3 * rawDt;
       if (this.keys.has('KeyL')) this.camYaw -= 2.3 * rawDt;
