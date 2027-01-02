@@ -1,0 +1,165 @@
+name: Release Windows EXE & Linux RPM
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v2.2.0)'
+        required: true
+        default: 'v2.2.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version tag
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ github.event.inputs.tag }}"
+          } else {
+            $tag = "${{ github.ref_name }}"
+          }
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyInstaller & Pillow
+        run: python -m pip install --upgrade pip pyinstaller pillow
+
+      - name: Generate Windows ICO from PNG
+        run: |
+          python -c "from PIL import Image; img = Image.open('packaging/grapital-rumble.png').convert('RGBA'); img.save('packaging/grapital-rumble.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+
+      - name: Build standalone Windows EXE
+        shell: pwsh
+        run: |
+          $exeName = "GrapitalRumble-${{ steps.ver.outputs.tag }}-Windows"
+          pyinstaller --onefile --noconsole `
+            --name "$exeName" `
+            --icon "packaging/grapital-rumble.ico" `
+            --add-data "index.html;." `
+            --add-data "style.css;." `
+            --add-data "src;src" `
+            --add-data "vendor;vendor" `
+            --add-data "assets;assets" `
+            packaging/grapital-rumble-win.py
+
+      - name: Smoke-test Windows EXE
+        shell: pwsh
+        run: |
+          $exePath = "dist\GrapitalRumble-${{ steps.ver.outputs.tag }}-Windows.exe"
+          if (-not (Test-Path $exePath)) { throw "EXE not found: $exePath" }
+          $proc = Start-Process -FilePath $exePath -ArgumentList "--check","--check-file","check_out.txt" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "EXE --check failed with exit code $($proc.ExitCode)" }
+          $out = Get-Content "check_out.txt" -Raw
+          Write-Host $out
+          if ($out -notmatch "^OK ") { throw "Unexpected --check output: $out" }
+          Get-Item $exePath | Select-Object Name, Length
+
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: dist/GrapitalRumble-*-Windows.exe
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Fedora Linux RPM
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          VER="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build RPM package
+        run: python3 packaging/build_rpm.py "${{ steps.ver.outputs.ver }}" 1
+
+      - name: Upload Linux RPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-rpm
+          path: dist/grapital-rumble-*.noarch.rpm
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh release-assets/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          NOTES=$(cat <<'EOF'
+          ## Grapital Rumble — Masaüstü Sürümleri (Windows `.exe` & Fedora Linux `.rpm`)
+
+          ### Kurulum & Çalıştırma
+          - **Windows (`GrapitalRumble-*-Windows.exe`)**: Tek dosya, kurulum gerektirmez! İndirip çift tıklaman yeterli (tam ekran donanım hızlandırmalı açılır, ayarların ve kariyer istatistiklerin `%APPDATA%\GrapitalRumble\save.json` dosyasında kalıcı saklanır).
+          - **Fedora / RHEL Linux (`grapital-rumble-*.noarch.rpm`)**:
+            ```bash
+            sudo dnf install ./grapital-rumble-*.noarch.rpm
+            ```
+          - **Web Sürümü**: https://grapitalrumble.vercel.app
+
+          ### Öne Çıkanlar (`v2.2.0`)
+          - Arkadaşların katıldığında lobide yanına otomatik açılan **Altın Şampiyona Podyumları** ve canlı 3D takım arkadaşları (4 kişiye kadar Co-op vs 80 Bot)
+          - **50 Benzersiz 3D Şampiyon** & 9 farklı 3D aksesuar (Taç, Kanat, Boynuz, Vizör, Pelerin, Hale, Maske, Mohawk, Bandana)
+          - Rumbleverse tarzı Grapital City haritası, tam ekran yerel uygulama deneyimi ve kalıcı kayıt sistemi
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "Grapital Rumble $TAG (Windows EXE & Linux RPM)" \
+              --notes "$NOTES"
+          fi
