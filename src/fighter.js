@@ -163,7 +163,8 @@ export class Fighter {
     const box = new THREE.Box3().setFromObject(clone);
     const sz = box.getSize(new THREE.Vector3());
     const scale = 1.88 / Math.max(0.2, sz.y);
-    clone.scale.multiplyScalar(scale);
+    const [sx, sy, szMul] = Array.isArray(this.profile.scale) ? this.profile.scale : [1, 1, 1];
+    clone.scale.set(clone.scale.x * scale * sx, clone.scale.y * scale * sy, clone.scale.z * scale * szMul);
 
     clone.updateMatrixWorld(true);
     const box2 = new THREE.Box3().setFromObject(clone);
@@ -195,6 +196,7 @@ export class Fighter {
     this.modelClone = clone;
     this.modelPivot.add(clone);
     this._attachWrestlingGear();
+    this._attachCharacterAccessory();
     this.applyOutfit(this.profile);
 
     // Setup real Mixamo AnimationMixer
@@ -245,6 +247,94 @@ export class Fighter {
 
     // Clean articulated hands (zero cartoon sphere blobs!); keep sleek fitted Championship Belt!
     this.gloveMeshes = [];
+  }
+
+  // Signature 3D Character Accessories (Crown, Horns, Cyber Visor, Mohawk, Halo, Mask, Cape, Energy Wings, Bandana!)
+  _attachCharacterAccessory() {
+    const acc = this.profile.accessory;
+    if (!acc || acc === 'none') return;
+    const accentHex = this.profile.accent ?? 0xfacc15;
+    const primHex = this.profile.primary ?? 0x2563eb;
+    const sy = Array.isArray(this.profile.scale) ? this.profile.scale[1] : 1;
+    const headY = 1.76 * sy;
+    const backY = 1.38 * sy;
+
+    const grp = new THREE.Group();
+    const glowMat = new THREE.MeshBasicMaterial({ color: accentHex });
+    const metalMat = new THREE.MeshStandardMaterial({ color: accentHex, metalness: 0.85, roughness: 0.2, emissive: accentHex, emissiveIntensity: 0.35 });
+
+    if (acc === 'crown') {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.11, 8), metalMat);
+      base.position.y = headY + 0.12;
+      grp.add(base);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.12, 5), metalMat);
+        spike.position.set(Math.cos(a) * 0.12, headY + 0.21, Math.sin(a) * 0.12);
+        grp.add(spike);
+      }
+    } else if (acc === 'horns') {
+      for (const sx of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.28, 7), metalMat);
+        horn.position.set(sx * 0.15, headY + 0.14, 0.02);
+        horn.rotation.z = sx * -0.58;
+        horn.rotation.x = 0.25;
+        grp.add(horn);
+      }
+    } else if (acc === 'visor') {
+      const v = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.075, 0.14), glowMat);
+      v.position.set(0, headY - 0.02, 0.10);
+      grp.add(v);
+    } else if (acc === 'mohawk') {
+      for (let i = 0; i < 4; i++) {
+        const fin = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.16, 5), glowMat);
+        fin.position.set(0, headY + 0.14 - i * 0.015, 0.08 - i * 0.07);
+        fin.rotation.x = -0.25 * i;
+        grp.add(fin);
+      }
+    } else if (acc === 'halo') {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 8, 22), glowMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, headY + 0.26, 0);
+      grp.add(ring);
+    } else if (acc === 'mask') {
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.24), metalMat);
+      crest.position.set(0, headY + 0.12, 0.02);
+      grp.add(crest);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 0.08), glowMat);
+      brow.position.set(0, headY + 0.03, 0.11);
+      grp.add(brow);
+    } else if (acc === 'bandana') {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.026, 6, 18), glowMat);
+      band.rotation.x = Math.PI / 2;
+      band.position.set(0, headY + 0.04, 0);
+      grp.add(band);
+      for (const sx of [-0.04, 0.04]) {
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.28, 0.015), glowMat);
+        tail.position.set(sx, headY - 0.08, -0.16);
+        tail.rotation.x = 0.35;
+        grp.add(tail);
+      }
+    } else if (acc === 'cape') {
+      const capeMat = new THREE.MeshStandardMaterial({ color: primHex, emissive: accentHex, emissiveIntensity: 0.18, side: THREE.DoubleSide, roughness: 0.5 });
+      const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 1.05), capeMat);
+      cape.position.set(0, backY - 0.36, -0.24);
+      cape.rotation.x = 0.18;
+      grp.add(cape);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.06, 0.04), metalMat);
+      trim.position.set(0, backY + 0.14, -0.14);
+      grp.add(trim);
+    } else if (acc === 'wings') {
+      const wMat = new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: 0.72, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      for (const sx of [-1, 1]) {
+        const wing = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.42), wMat);
+        wing.position.set(sx * 0.44, backY + 0.08, -0.22);
+        wing.rotation.y = sx * -0.45;
+        wing.rotation.z = sx * 0.25;
+        grp.add(wing);
+      }
+    }
+    this.modelPivot.add(grp);
   }
 
   applyOutfit(outfit) {

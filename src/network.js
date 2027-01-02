@@ -26,11 +26,11 @@ export class SquadNetwork {
     this.role = 'solo'; // 'solo' | 'host' | 'client'
     this.roomCode = '';
     this.myPeerId = '';
-    this.myProfile = { name: 'OYUNCU', modelId: 'Soldier', outfitId: 'grapital_gold' };
+    this.myProfile = { name: 'OYUNCU', charId: 'komando_kaya', modelId: 'Soldier', outfitId: 'grapital_gold' };
 
     this.conns = new Map(); // host: peerId -> DataConnection
     this.hostConn = null;   // client: DataConnection to host
-    this.members = [];      // [{ peerId, name, modelId, outfitId, isHost }]
+    this.members = [];      // [{ peerId, name, charId, modelId, outfitId, isHost }]
 
     // Event hooks wired by RumbleverseGame
     this.onStatus = null;
@@ -106,6 +106,7 @@ export class SquadNetwork {
       this.members = [{
         peerId: id,
         name: this.myProfile.name,
+        charId: this.myProfile.charId || 'komando_kaya',
         modelId: this.myProfile.modelId,
         outfitId: this.myProfile.outfitId,
         isHost: true,
@@ -150,6 +151,7 @@ export class SquadNetwork {
         const entry = {
           peerId: conn.peer,
           name: String(prof.name || 'OYUNCU').slice(0, 14),
+          charId: prof.charId || 'komando_kaya',
           modelId: prof.modelId || 'Soldier',
           outfitId: prof.outfitId || 'grapital_gold',
           isHost: false,
@@ -293,6 +295,7 @@ export class SquadNetwork {
       const me = this.members.find((m) => m.peerId === this.myPeerId);
       if (me) {
         me.name = this.myProfile.name;
+        me.charId = this.myProfile.charId || 'komando_kaya';
         me.modelId = this.myProfile.modelId;
         me.outfitId = this.myProfile.outfitId;
         this._broadcastRoster();

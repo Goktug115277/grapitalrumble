@@ -154,6 +154,7 @@ export class GrapitalWorld {
     this.ringMat = null;
     this.bargeGroup = null;
     this.bargeHoloRing = null;
+    this.squadPedestals = [];
     this.arenaCrown = null;
     this.blimpGroup = null;
     this.cloudsGroup = null;
@@ -2016,6 +2017,51 @@ export class GrapitalWorld {
     barge.add(holoGrp);
     this.bargeHoloRing = holoGrp;
 
+    // 3 Dynamic Co-op Friend Golden Pedestals beside the main hero stage!
+    // Automatically appear when friends (2-4 players) join your squad room!
+    const mateCoords = [
+      { x: -3.75, z: -16.3 },
+      { x: 3.75, z: -16.3 },
+      { x: -7.15, z: -15.0 },
+    ];
+    this.squadPedestals = mateCoords.map((mc) => {
+      const pg = new THREE.Group();
+      const t1 = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.1, 0.65, 28), this.assets.materials.darkMetal);
+      t1.position.y = 2.98;
+      pg.add(t1);
+      const t2 = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 2.2, 0.72, 28), this.assets.materials.gold);
+      t2.position.y = 3.66;
+      pg.add(t2);
+      const top = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.62, 1.62, 0.08, 28),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.28, metalness: 0.75 })
+      );
+      top.position.y = 4.02;
+      pg.add(top);
+
+      const hGrp = new THREE.Group();
+      hGrp.position.y = 4.12;
+      const hr = new THREE.Mesh(
+        new THREE.TorusGeometry(2.02, 0.055, 8, 30),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      hr.rotation.x = Math.PI / 2;
+      hGrp.add(hr);
+      const hd = new THREE.Mesh(
+        new THREE.RingGeometry(1.72, 1.84, 22, 1, 0, Math.PI * 1.35),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.88 })
+      );
+      hd.rotation.x = -Math.PI / 2;
+      hd.position.y = 0.04;
+      hGrp.add(hd);
+      pg.add(hGrp);
+
+      pg.position.set(mc.x, 0, mc.z);
+      pg.visible = false;
+      barge.add(pg);
+      return { group: pg, holo: hGrp, x: mc.x, z: mc.z };
+    });
+
     // Sleek Cyan Glass Panorama Rail framing the Sky-Prow (never obscures the skyline!)
     const railGlass = new THREE.Mesh(
       new THREE.CylinderGeometry(23.1, 23.1, 1.05, 32, 1, true, Math.PI * 0.76, Math.PI * 0.48),
@@ -2074,6 +2120,20 @@ export class GrapitalWorld {
     barge.position.set(0, by, 0);
     this.scene.add(barge);
     this.bargeGroup = barge;
+  }
+
+  setLobbySquadCount(mateCount = 0) {
+    const n = Math.max(0, Math.min(this.squadPedestals.length, mateCount));
+    for (let i = 0; i < this.squadPedestals.length; i++) {
+      this.squadPedestals[i].group.visible = i < n;
+    }
+  }
+
+  getLobbySquadSlotPos(slotIndex) {
+    const sp = this.squadPedestals[slotIndex];
+    const bargeY = this.bargeGroup ? this.bargeGroup.position.y : WORLD.BARGE_HEIGHT;
+    if (!sp) return { x: 0, y: bargeY + 4.06, z: -17.0 };
+    return { x: sp.x, y: bargeY + 4.06, z: sp.z };
   }
 
   _makeSkyTexture(mode) {
@@ -2301,6 +2361,10 @@ export class GrapitalWorld {
     }
     if (this.bargeHoloRing && this.bargeGroup?.visible) {
       this.bargeHoloRing.rotation.y = elapsed * 0.9;
+      for (let i = 0; i < this.squadPedestals.length; i++) {
+        const sp = this.squadPedestals[i];
+        if (sp.group.visible) sp.holo.rotation.y = -elapsed * (0.85 + i * 0.12);
+      }
     }
     if (this.arenaCrown) {
       this.arenaCrown.rotation.y = elapsed * 0.85;

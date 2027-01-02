@@ -1583,3 +1583,53 @@ html, body {
 .stat-chip {
   box-shadow: 4px 4px 0 rgba(2, 6, 23, 0.72), 0 0 14px rgba(250, 204, 21, 0.14);
 }
+
+/* 50-Character Locker Filters & Rarity Cards */
+.locker-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.lf-btn {
+  padding: 4px 9px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+.lf-btn:hover { border-color: #38bdf8; color: #fff; }
+.lf-btn.active {
+  background: linear-gradient(135deg, #2563eb, #0284c7);
+  border-color: #7dd3fc;
+  color: #fff;
+}
+.locker-scroll {
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.locker-card {
+  border-left-width: 4px;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.locker-card:hover { transform: translateY(-1px); }
+.locker-card.rar-legendary { border-left-color: #facc15; }
+.locker-card.rar-epic { border-left-color: #c084fc; }
+.locker-card.rar-rare { border-left-color: #38bdf8; }
+.locker-card.rar-common { border-left-color: #94a3b8; }
+.lc-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fde047;
+  margin-bottom: 2px;
+}

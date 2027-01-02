@@ -78,8 +78,12 @@ class RumbleverseGame {
     this.quality = ['medium', 'high', 'ultra'].includes(this.career.quality) ? this.career.quality : 'high';
     this.timeOfDay = ['noon', 'sunset', 'night'].includes(this.career.timeOfDay) ? this.career.timeOfDay : 'noon';
     this.mouseSens = typeof this.career.mouseSens === 'number' ? this.career.mouseSens : 0.0028;
-    this.selectedModelId = this.career.modelId || 'Soldier';
-    this.selectedOutfit = LOCKER_OUTFITS.find((o) => o.id === this.career.outfitId) || LOCKER_OUTFITS[0];
+    this.selectedCharId = this._resolveCharDef(this.career.charId || this.career.modelId).id;
+    this.selectedModelId = this._resolveCharDef(this.selectedCharId).model;
+    this.selectedOutfit = this.career.outfitId
+      ? (LOCKER_OUTFITS.find((o) => o.id === this.career.outfitId) || null)
+      : null;
+    this.lockerFilter = 'all';
     this.myNick = (this.career.nick || 'OYUNCU').trim().slice(0, 14) || 'OYUNCU';
 
     // Restore saved audio preferences immediately
@@ -95,8 +99,9 @@ class RumbleverseGame {
     this.netSendTimer = 0;
     this.snapSendTimer = 0;
 
-    // Live 3D Lobby Showcase Fighter (rotatable on the Battle Barge deck!)
+    // Live 3D Lobby Showcase Fighter + Dynamic Friend Lobby Avatars on Golden Pedestals!
     this.lobbyFighter = null;
+    this.lobbyMateFighters = new Map(); // peerId -> Fighter
     this.lobbyYaw = 0.25;
     this.lobbyDragging = false;
     this.lobbyLastX = 0;
@@ -188,12 +193,39 @@ class RumbleverseGame {
     this._refreshLobbyNameplate();
   }
 
+  _resolveCharDef(idOrModel) {
+    if (!idOrModel) return LOCKER_MODELS[0];
+    return (
+      LOCKER_MODELS.find((c) => c.id === idOrModel) ||
+      LOCKER_MODELS.find((c) => c.model === idOrModel) ||
+      LOCKER_MODELS[0]
+    );
+  }
+
+  _buildFighterProfile(charId, outfitId, displayName) {
+    const ch = this._resolveCharDef(charId);
+    const out = outfitId ? LOCKER_OUTFITS.find((o) => o.id === outfitId) : null;
+    return {
+      name: displayName || ch.name,
+      model: ch.model,
+      accessory: ch.accessory || 'none',
+      scale: ch.scale || [1, 1, 1],
+      primary: out ? out.primary : ch.primary,
+      accent: out ? out.accent : ch.accent,
+      gloves: out ? out.gloves : ch.gloves,
+      belt: out ? out.belt : ch.belt,
+    };
+  }
+
   _refreshLobbyNameplate() {
-    const mInfo = LOCKER_MODELS.find((m) => m.id === this.selectedModelId) || LOCKER_MODELS[0];
+    const ch = this._resolveCharDef(this.selectedCharId);
     const nameEl = document.getElementById('lobby-hero-name');
     const roleEl = document.getElementById('lobby-hero-role');
-    if (nameEl) nameEl.textContent = this.myNick || mInfo.name;
-    if (roleEl) roleEl.textContent = `${mInfo.name} · ${this.selectedOutfit.name}`;
+    if (nameEl) nameEl.textContent = this.myNick || ch.name;
+    if (roleEl) {
+      const outfitLabel = this.selectedOutfit ? this.selectedOutfit.name : ch.role;
+      roleEl.textContent = `${ch.name} · ${outfitLabel}`;
+    }
   }
 
   _setNickname(rawVal, sourceEl = null) {
@@ -212,8 +244,9 @@ class RumbleverseGame {
   _getMyNetProfile() {
     return {
       name: (this.myNick || 'OYUNCU').trim().slice(0, 14) || 'OYUNCU',
+      charId: this.selectedCharId,
       modelId: this.selectedModelId,
-      outfitId: this.selectedOutfit.id,
+      outfitId: this.selectedOutfit ? this.selectedOutfit.id : '',
     };
   }
 
@@ -272,6 +305,7 @@ class RumbleverseGame {
             : '🔥 MAÇA GİR (OYNA)';
         }
       }
+      this._syncLobbySquadShowcase(members);
     };
 
     this.net.onStartMatch = (config) => {
@@ -353,8 +387,9 @@ class RumbleverseGame {
       kos: 0,
       totalDmg: 0,
       bestDmg: 0,
+      charId: 'komando_kaya',
       modelId: 'Soldier',
-      outfitId: 'grapital_gold',
+      outfitId: '',
       nick: 'OYUNCU',
       gameMode: 'solo',
       botCount: 30,
@@ -375,8 +410,9 @@ class RumbleverseGame {
 
   _saveCareer() {
     try {
+      this.career.charId = this.selectedCharId;
       this.career.modelId = this.selectedModelId;
-      this.career.outfitId = this.selectedOutfit.id;
+      this.career.outfitId = this.selectedOutfit ? this.selectedOutfit.id : '';
       this.career.nick = this.myNick;
       this.career.gameMode = this.gameMode;
       this.career.botCount = this.selectedBotCount;
@@ -419,8 +455,11 @@ class RumbleverseGame {
         this.quality = ['medium', 'high', 'ultra'].includes(this.career.quality) ? this.career.quality : 'high';
         this.timeOfDay = ['noon', 'sunset', 'night'].includes(this.career.timeOfDay) ? this.career.timeOfDay : 'noon';
         this.mouseSens = typeof this.career.mouseSens === 'number' ? this.career.mouseSens : 0.0028;
-        this.selectedModelId = this.career.modelId || 'Soldier';
-        this.selectedOutfit = LOCKER_OUTFITS.find((o) => o.id === this.career.outfitId) || LOCKER_OUTFITS[0];
+        this.selectedCharId = this._resolveCharDef(this.career.charId || this.career.modelId).id;
+        this.selectedModelId = this._resolveCharDef(this.selectedCharId).model;
+        this.selectedOutfit = this.career.outfitId
+          ? (LOCKER_OUTFITS.find((o) => o.id === this.career.outfitId) || null)
+          : null;
         this.myNick = (this.career.nick || 'OYUNCU').trim().slice(0, 14) || 'OYUNCU';
         this.audio.setMusicVolume(typeof this.career.musicVolume === 'number' ? this.career.musicVolume : 0.42);
         this.audio.setSfxVolume(typeof this.career.sfxVolume === 'number' ? this.career.sfxVolume : 0.72);
@@ -568,11 +607,11 @@ class RumbleverseGame {
       this.lobbyFighter.dispose();
       this.lobbyFighter = null;
     }
-    const prof = {
-      name: 'SEN',
-      model: this.selectedModelId,
-      ...this.selectedOutfit,
-    };
+    const prof = this._buildFighterProfile(
+      this.selectedCharId,
+      this.selectedOutfit ? this.selectedOutfit.id : '',
+      this.myNick || 'SEN'
+    );
     const f = new Fighter('lobby_hero', prof, true, this.scene, this.assets, this.world, this.vfx, this.audio, this.loot);
     f.isLobbyShowcase = true;
     f.inBarge = false;
@@ -583,13 +622,65 @@ class RumbleverseGame {
 
     // Update Lobby Hero Nameplate
     this._refreshLobbyNameplate();
+    this._syncLobbySquadShowcase(this.net.members);
+  }
+
+  // Dynamically spawn/update joined Squad Friends on their own Golden Pedestals beside us in the Lobby!
+  _syncLobbySquadShowcase(members = []) {
+    if (!this.world || !this.assets?.models?.Soldier) return;
+    const myPeerId = this.net.getMyPeerId();
+    const mates = (members || []).filter((m) => m && m.peerId && m.peerId !== myPeerId).slice(0, 3);
+    this.world.setLobbySquadCount(mates.length);
+
+    const activeIds = new Set(mates.map((m) => m.peerId));
+    for (const [pid, f] of this.lobbyMateFighters.entries()) {
+      if (!activeIds.has(pid)) {
+        f.dispose();
+        this.lobbyMateFighters.delete(pid);
+      }
+    }
+
+    mates.forEach((m, idx) => {
+      const charId = m.charId || m.modelId || 'komando_kaya';
+      const sig = `${m.name}|${charId}|${m.outfitId || ''}`;
+      let mf = this.lobbyMateFighters.get(m.peerId);
+      if (!mf || mf._lobbySig !== sig) {
+        if (mf) mf.dispose();
+        const prof = this._buildFighterProfile(charId, m.outfitId || '', m.name || 'TAKIM');
+        mf = new Fighter(`lobby_mate_${m.peerId}`, prof, false, this.scene, this.assets, this.world, this.vfx, this.audio, this.loot);
+        mf.isLobbyShowcase = true;
+        mf.inBarge = false;
+        mf.teamId = 'humans';
+        mf.isRemotePlayer = true;
+        mf._redrawNameplate();
+        mf._lobbySig = sig;
+        this.lobbyMateFighters.set(m.peerId, mf);
+      }
+      const sp = this.world.getLobbySquadSlotPos(idx);
+      mf.pos.set(sp.x, sp.y, sp.z);
+      mf.facingYaw = this.lobbyYaw * 0.65 + (idx === 1 ? -0.18 : 0.18);
+      mf.root.visible = this.mode === 'menu';
+      if (mf.contactShadow) mf.contactShadow.visible = this.mode === 'menu';
+    });
   }
 
   _buildLockerUI() {
-    const modelGrid = document.getElementById('locker-models');
-    if (modelGrid) {
-      modelGrid.innerHTML = LOCKER_MODELS.map((m) => `
-        <button class="locker-card ${m.id === this.selectedModelId ? 'active' : ''}" data-model="${m.id}">
+    const accIcons = {
+      crown: '👑', horns: '😈', visor: '🕶️', mohawk: '⚡', halo: '😇',
+      mask: '🎭', cape: '🦸', wings: '🪽', bandana: '🥋', none: '🥊',
+    };
+    const renderChars = () => {
+      const modelGrid = document.getElementById('locker-models');
+      if (!modelGrid) return;
+      const flt = this.lockerFilter || 'all';
+      const list = LOCKER_MODELS.filter((m) => {
+        if (flt === 'all') return true;
+        if (flt === 'legendary' || flt === 'epic') return m.rarity === flt;
+        return m.model === flt;
+      });
+      modelGrid.innerHTML = list.map((m) => `
+        <button class="locker-card rar-${m.rarity || 'common'} ${m.id === this.selectedCharId ? 'active' : ''}" data-char="${m.id}">
+          <div class="lc-meta"><span>${accIcons[m.accessory] || '🥊'} ${(m.rarity || 'common').toUpperCase()}</span></div>
           <div class="lc-title">${m.name}</div>
           <div class="lc-sub">${m.role}</div>
         </button>
@@ -600,13 +691,27 @@ class RumbleverseGame {
           this.audio.playUIClick();
           modelGrid.querySelectorAll('.locker-card').forEach((b) => b.classList.remove('active'));
           btn.classList.add('active');
-          this.selectedModelId = btn.dataset.model;
+          this.selectedCharId = btn.dataset.char;
+          this.selectedModelId = this._resolveCharDef(this.selectedCharId).model;
+          this.selectedOutfit = null; // Show the chosen champion's signature colors!
+          document.querySelectorAll('.swatch-btn').forEach((b) => b.classList.remove('active'));
           this._spawnLobbyShowcase();
           this._saveCareer();
           this.net.updateProfile(this._getMyNetProfile());
         });
       });
-    }
+    };
+
+    document.querySelectorAll('.lf-btn').forEach((btn) => {
+      btn.onclick = () => {
+        this.audio.playUIClick();
+        document.querySelectorAll('.lf-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.lockerFilter = btn.dataset.filter || 'all';
+        renderChars();
+      };
+    });
+    renderChars();
 
     const outfitGrid = document.getElementById('locker-outfits');
     if (outfitGrid) {
@@ -614,7 +719,7 @@ class RumbleverseGame {
         const hex1 = '#' + o.primary.toString(16).padStart(6, '0');
         const hex2 = '#' + o.accent.toString(16).padStart(6, '0');
         return `
-          <button class="swatch-btn ${o.id === this.selectedOutfit.id ? 'active' : ''}" data-outfit="${o.id}">
+          <button class="swatch-btn ${this.selectedOutfit && o.id === this.selectedOutfit.id ? 'active' : ''}" data-outfit="${o.id}">
             <span class="sw-dot" style="background: linear-gradient(135deg, ${hex1} 50%, ${hex2} 50%);"></span>
             <span>${o.name}</span>
           </button>
@@ -629,9 +734,7 @@ class RumbleverseGame {
           this.selectedOutfit = LOCKER_OUTFITS.find((o) => o.id === btn.dataset.outfit) || LOCKER_OUTFITS[0];
           if (this.lobbyFighter) {
             this.lobbyFighter.applyOutfit(this.selectedOutfit);
-            const mInfo = LOCKER_MODELS.find((m) => m.id === this.selectedModelId) || LOCKER_MODELS[0];
-            const roleEl = document.getElementById('lobby-hero-role');
-            if (roleEl) roleEl.textContent = `${mInfo.role} · ${this.selectedOutfit.name}`;
+            this._refreshLobbyNameplate();
             this._saveCareer();
             this.net.updateProfile(this._getMyNetProfile());
           }
@@ -676,6 +779,10 @@ class RumbleverseGame {
     this.audio.playUIClick();
     this._clearMatch();
     if (this.lobbyFighter) this.lobbyFighter.root.visible = false;
+    for (const mf of this.lobbyMateFighters.values()) {
+      mf.root.visible = false;
+      if (mf.contactShadow) mf.contactShadow.visible = false;
+    }
 
     // Broadcast match configuration to squad friends when Host launches!
     const squadMembers = remoteConfig?.squadMembers
@@ -712,26 +819,26 @@ class RumbleverseGame {
     this.fovPunch = 0;
 
     // Create Local Human Player (teamId = 'humans')
-    const playerProfile = {
-      name: (this.myNick || 'SEN').trim().slice(0, 14) || 'SEN',
-      model: this.selectedModelId,
-      ...this.selectedOutfit,
-    };
+    const playerProfile = this._buildFighterProfile(
+      this.selectedCharId,
+      this.selectedOutfit ? this.selectedOutfit.id : '',
+      (this.myNick || 'SEN').trim().slice(0, 14) || 'SEN'
+    );
     this.player = new Fighter('player', playerProfile, true, this.scene, this.assets, this.world, this.vfx, this.audio, this.loot);
     this.player.teamId = 'humans';
     this.player.onCombatEvent = this._onPlayerCombatEvent;
     this.player.pos.set(0, WORLD.BARGE_HEIGHT + 3.0, 16);
     this.fighters.push(this.player);
 
-    // Spawn Human Squad Teammates (zero friendly fire, cyan nameplates!)
+    // Spawn Human Squad Teammates (zero friendly fire, cyan nameplates, exact chosen champion!)
     const myPeerId = this.net.getMyPeerId();
     let mateSlot = 1;
     for (const m of squadMembers) {
       if (!m || m.peerId === myPeerId) continue;
-      const outfit = LOCKER_OUTFITS.find((o) => o.id === m.outfitId) || LOCKER_OUTFITS[0];
+      const mateProf = this._buildFighterProfile(m.charId || m.modelId, m.outfitId || '', m.name || 'TAKIM');
       const mate = new Fighter(
         m.peerId,
-        { name: m.name || 'TAKIM', model: m.modelId || 'Soldier', ...outfit },
+        mateProf,
         false,
         this.scene, this.assets, this.world, this.vfx, this.audio, this.loot
       );
@@ -800,6 +907,7 @@ class RumbleverseGame {
     this.camera.updateProjectionMatrix();
     if (document.pointerLockElement) document.exitPointerLock?.();
     if (this.lobbyFighter) this.lobbyFighter.root.visible = true;
+    this._syncLobbySquadShowcase(this.net.members);
     this.hud.showLobby();
     this.audio.setMusicMode('lobby');
   }
@@ -1459,10 +1567,18 @@ class RumbleverseGame {
         this.lobbyFighter.facingYaw = this.lobbyYaw;
         this.lobbyFighter.updateLobbyShowcase(rawDt);
 
-        // Panoramic Hero Framing: hero crisp in foreground + entire 1.36km Grapital City & Ocean glowing below!
-        const offsetX = this.activeTab === 'locker' ? -1.15 : 0.0;
-        const camZ = this.activeTab === 'locker' ? -12.6 : -11.4;
-        const desiredCam = new THREE.Vector3(offsetX, bargeY + 6.45, camZ);
+        // Panoramic Hero Framing (smoothly pulls wider when 2-4 squad friends stand on Golden Pedestals!)
+        const mateCount = this.lobbyMateFighters.size;
+        let mIdx = 0;
+        for (const mf of this.lobbyMateFighters.values()) {
+          const sp = this.world.getLobbySquadSlotPos(mIdx++);
+          mf.pos.set(sp.x, sp.y, sp.z);
+          mf.facingYaw = this.lobbyYaw * 0.55 + (mIdx === 2 ? -0.22 : 0.22);
+          mf.updateLobbyShowcase(rawDt);
+        }
+        const offsetX = this.activeTab === 'locker' ? -1.15 : (mateCount === 1 ? -1.2 : mateCount === 3 ? -1.1 : 0.0);
+        const camZ = (this.activeTab === 'locker' ? -12.6 : -11.4) + mateCount * 1.15;
+        const desiredCam = new THREE.Vector3(offsetX, bargeY + 6.45 + mateCount * 0.25, camZ);
         const desiredLook = new THREE.Vector3(offsetX * 0.85, bargeY + 4.72, -22.5);
         this.camera.position.lerp(desiredCam, Math.min(1, rawDt * 6));
         this.camera.lookAt(desiredLook);
