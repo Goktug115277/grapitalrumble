@@ -158,6 +158,7 @@ export class GrapitalWorld {
     this.blimpGroup = null;
     this.cloudsGroup = null;
     this.spotlights = [];
+    this.jumpRings = [];
     this.skyCache = {};
     this.staticBatchRoot = new THREE.Group();
     this.culledProps = []; // Distance-culled high-poly street props (lamps, hydrants, benches, barrels)
@@ -538,6 +539,16 @@ export class GrapitalWorld {
     apron.receiveShadow = true;
     ringGroup.add(apron);
 
+    // Glowing Cyan & Gold Stadium Ring Apron LED Trim Strips!
+    const ledCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const ledGold = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(ringSize + 0.85, 0.14, ringSize + 0.85), ledGold);
+    trimTop.position.y = ringH + 0.16;
+    ringGroup.add(trimTop);
+    const trimBot = new THREE.Mesh(new THREE.BoxGeometry(ringSize + 0.85, 0.14, ringSize + 0.85), ledCyan);
+    trimBot.position.y = 0.34;
+    ringGroup.add(trimBot);
+
     // Championship Canvas Mat
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -632,6 +643,18 @@ export class GrapitalWorld {
       spotPivot.rotation.set(0.32, baseYaw, 0);
       ringGroup.add(spotPivot);
       this.spotlights.push({ pivot: spotPivot, baseYaw, phase: isCyan ? Math.PI * 0.5 : 0 });
+
+      // Diagonal Overhead Stadium Truss Arch connecting corner tower up to the Jumbotron Crown!
+      const pStart = new THREE.Vector3(cx * 1.22, 14.9, cz * 1.22);
+      const pEnd = new THREE.Vector3(0, 18.6, 0);
+      const spanVec = pEnd.clone().sub(pStart);
+      const archBeam = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 0.55, spanVec.length()),
+        this.assets.materials.steelYellow
+      );
+      archBeam.position.copy(pStart).addScaledVector(spanVec, 0.5);
+      archBeam.lookAt(pEnd);
+      ringGroup.add(archBeam);
     }
 
     // Ring Ropes
@@ -780,28 +803,28 @@ export class GrapitalWorld {
           h = archetype === 'warehouse_depot' ? 16 + Math.floor(rng() * 10) : 28 + Math.floor(rng() * 26);
           mapColor = '#facc15';
         } else if (jx < 0 && jz < 0) {
-          // NW: Downtown Skyscraper Canyon (tall varied towers!)
-          archetype = pick(['art_deco_tower', 'cantilever_office', 'art_deco_tower', 'l_shaped_condo', 'wrestling_gym']);
-          style = pick(['glass', 'rv_cobalt', 'rv_turquoise', 'rv_sunny']);
+          // NW: Downtown Skyscraper Canyon (Art-Deco, Royal Gold, Clock Tower Landmark!)
+          archetype = pick(['art_deco_tower', 'cantilever_office', 'art_deco_tower', 'clock_tower_landmark', 'l_shaped_condo', 'wrestling_gym']);
+          style = pick(['glass', 'rv_royal_gold', 'rv_cobalt', 'rv_turquoise', 'rv_sunny']);
           h = archetype === 'wrestling_gym' ? 18 + Math.floor(rng() * 8) : 42 + Math.floor(rng() * 44);
           tint = style === 'glass' ? pick([0xdbeafe, 0xcffafe, 0xfef3c7]) : 0xffffff;
           mapColor = '#38bdf8';
         } else if (jx > 0 && jz < 0) {
-          // NE: Vibrant Bricktown & Wrestling Gyms (coral, warm brick, sunny yellow, L-condos!)
-          archetype = pick(['l_shaped_condo', 'wrestling_gym', 'bodega_plaza', 'art_deco_tower', 'l_shaped_condo']);
-          style = pick(['rv_brick_warm', 'rv_coral', 'rv_sunny', 'apartment']);
+          // NE: Vibrant Bricktown & Wrestling Gyms (coral, warm brick, sunny yellow, Miami pink, L-condos!)
+          archetype = pick(['l_shaped_condo', 'wrestling_gym', 'bodega_plaza', 'art_deco_tower', 'clock_tower_landmark', 'l_shaped_condo']);
+          style = pick(['rv_brick_warm', 'rv_coral', 'rv_sunny', 'rv_miami_pink', 'apartment']);
           h = archetype === 'bodega_plaza' || archetype === 'wrestling_gym' ? 16 + Math.floor(rng() * 12) : 24 + Math.floor(rng() * 28);
           mapColor = '#fb923c';
         } else if (jx > 0 && jz > 0) {
-          // SE: Coastal Resorts, Harbor Warehouses & Commerce
+          // SE: Coastal Resorts, Harbor Warehouses & Miami Commerce
           archetype = pick(['stepped_resort', 'warehouse_depot', 'bodega_plaza', 'cantilever_office', 'stepped_resort']);
-          style = archetype === 'warehouse_depot' ? 'rv_warehouse' : pick(['rv_resort', 'rv_turquoise', 'rv_cobalt', 'rv_coral']);
+          style = archetype === 'warehouse_depot' ? 'rv_warehouse' : pick(['rv_resort', 'rv_miami_pink', 'rv_turquoise', 'rv_cobalt', 'rv_coral']);
           h = archetype === 'warehouse_depot' ? 15 + Math.floor(rng() * 8) : 22 + Math.floor(rng() * 34);
           mapColor = '#2dd4bf';
         } else {
-          // SW: Parkside & Beachfront Resorts / Pastel Bodegas
-          archetype = pick(['stepped_resort', 'bodega_plaza', 'l_shaped_condo', 'wrestling_gym']);
-          style = pick(['rv_resort', 'rv_turquoise', 'rv_coral', 'rv_sunny']);
+          // SW: Parkside & Beachfront Resorts / Pastel Miami Bodegas
+          archetype = pick(['stepped_resort', 'bodega_plaza', 'l_shaped_condo', 'wrestling_gym', 'clock_tower_landmark']);
+          style = pick(['rv_resort', 'rv_miami_pink', 'rv_turquoise', 'rv_coral', 'rv_sunny']);
           h = archetype === 'bodega_plaza' ? 15 + Math.floor(rng() * 10) : 20 + Math.floor(rng() * 28);
           mapColor = '#4ade80';
         }
@@ -841,6 +864,29 @@ export class GrapitalWorld {
       wt.add(roof);
       wt.position.set(x, baseY, z);
       grp.add(wt);
+    };
+
+    // Authentic Rooftop HVAC / AC Compressor Unit (classic Rumbleverse rooftop clutter!)
+    const addRooftopAC = (grp, x, baseY, z) => {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.5, 2.4), this.assets.materials.concrete);
+      box.position.set(x, baseY + 0.75, z);
+      grp.add(box);
+      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.25, 10), darkMetal);
+      fan.position.set(x, baseY + 1.55, z);
+      grp.add(fan);
+    };
+
+    // Classic Bricktown / Grapital Exterior Metal Fire-Escape Balconies!
+    const addFireEscape = (grp, x, z, w, h, d) => {
+      const fx = x + w / 2 + 0.7;
+      for (let fy = 7.5; fy < h - 4; fy += 7.0) {
+        const plat = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.24, Math.min(8.0, d * 0.52)), darkMetal);
+        plat.position.set(fx, fy, z);
+        grp.add(plat);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.05, Math.min(8.0, d * 0.52)), darkMetal);
+        rail.position.set(fx + 0.62, fy + 0.55, z);
+        grp.add(rail);
+      }
     };
 
     buildings.forEach((b, idx) => {
@@ -901,16 +947,23 @@ export class GrapitalWorld {
         addFacadeBox(grp, b.x, b.h / 2, w1Z, wing1W, b.h, wing1D, b.style, b.tint, castSh, this.assets.materials.roofTerracotta);
         addFacadeBox(grp, w2X, h2 / 2, w2Z, wing2W, h2, wing2D, b.style, b.tint, false, this.assets.materials.roofTerracotta);
 
-        // Striped corner storefront awning along base!
-        const aw = new THREE.Mesh(new THREE.BoxGeometry(wing1W + 2.6, 0.9, wing1D + 2.6), awMat);
+        // Striped corner storefront awning along base — REAL BOUNCY RUMBLEVERSE AWNING!
+        const awW = wing1W + 3.0, awD = wing1D + 3.0;
+        const aw = new THREE.Mesh(new THREE.BoxGeometry(awW, 0.9, awD), awMat);
         aw.position.set(b.x, 4.6, w1Z);
         grp.add(aw);
+        this._addBouncer({
+          x: b.x, z: w1Z, y: 5.15, rx: awW / 2, rz: awD / 2,
+          power: 25.5, mesh: null, baseY: 4.6, bounceAnim: 0, type: 'awning',
+        });
 
-        // Crisp parapet walls & rooftop Water Tower!
+        // Crisp parapet walls, rooftop Water Tower, AC unit & Bricktown Fire Escape!
         const par = new THREE.Mesh(new THREE.BoxGeometry(wing1W + 0.9, 1.0, wing1D + 0.9), whiteTrim);
         par.position.set(b.x, b.h + 0.3, w1Z);
         grp.add(par);
         addWaterTower(grp, b.x - wing1W * 0.22, b.h + 0.4, w1Z);
+        addRooftopAC(grp, w2X, h2 + 0.1, w2Z);
+        addFireEscape(grp, b.x, w1Z, wing1W, b.h, wing1D);
 
         this._addBoxCollider(b.x, b.h / 2, w1Z, wing1W, b.h, wing1D, true, 'building');
         this._addBoxCollider(w2X, h2 / 2, w2Z, wing2W, h2, wing2D, true, 'building');
@@ -952,11 +1005,16 @@ export class GrapitalWorld {
         band.position.set(b.x, gymH - 0.5, b.z);
         grp.add(band);
 
-        const aw = new THREE.Mesh(new THREE.BoxGeometry(b.w + 3.0, 1.0, b.d + 3.0), awMat);
+        const awW = b.w + 3.2, awD = b.d + 3.2;
+        const aw = new THREE.Mesh(new THREE.BoxGeometry(awW, 1.0, awD), awMat);
         aw.position.set(b.x, 4.4, b.z);
         grp.add(aw);
+        this._addBouncer({
+          x: b.x, z: b.z, y: 4.95, rx: awW / 2, rz: awD / 2,
+          power: 26.0, mesh: null, baseY: 4.4, bounceAnim: 0, type: 'awning',
+        });
 
-        // Open-Air Rooftop Wrestling Training Mat!
+        // Open-Air Rooftop Wrestling Training Mat + Iconic Giant "SKIP LEGGERDAY" Dumbbell Sign!
         const matSize = Math.min(b.w, b.d) * 0.52;
         const mat = new THREE.Mesh(
           new THREE.BoxGeometry(matSize, 0.55, matSize),
@@ -968,6 +1026,17 @@ export class GrapitalWorld {
           const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 2.2, 8), this.assets.materials.steelOrange);
           p.position.set(b.x + cx * (matSize * 0.46), gymH + 1.4, b.z + cz * (matSize * 0.46));
           grp.add(p);
+        }
+        // Giant Rooftop Dumbbell Gym Landmark Sculpture!
+        const dbBar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 8.2, 8), this.assets.materials.chrome);
+        dbBar.rotation.z = Math.PI / 2;
+        dbBar.position.set(b.x, gymH + 4.4, b.z - b.d * 0.38);
+        grp.add(dbBar);
+        for (const sx of [-3.4, 3.4]) {
+          const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.85, 1.1, 14), this.assets.materials.gold);
+          plate.rotation.z = Math.PI / 2;
+          plate.position.set(b.x + sx, gymH + 4.4, b.z - b.d * 0.38);
+          grp.add(plate);
         }
 
         this._addBoxCollider(b.x, gymH / 2, b.z, b.w, gymH, b.d, true, 'building');
@@ -1035,12 +1104,17 @@ export class GrapitalWorld {
         addFacadeBox(grp, xA, hA / 2, b.z, wA, hA, b.d, b.style, 0xffffff, castSh);
         addFacadeBox(grp, xB, hB / 2, b.z, wB, hB, b.d * 0.9, altStyle, 0xffffff, false);
 
-        const awA = new THREE.Mesh(new THREE.BoxGeometry(wA + 0.6, 0.85, b.d + 2.4), awMat);
+        const awA = new THREE.Mesh(new THREE.BoxGeometry(wA + 0.8, 0.85, b.d + 2.8), awMat);
         awA.position.set(xA, 4.3, b.z);
         grp.add(awA);
-        const awB = new THREE.Mesh(new THREE.BoxGeometry(wB + 0.6, 0.85, b.d * 0.9 + 2.4), awnings[(idx + 2) % awnings.length]);
+        const awB = new THREE.Mesh(new THREE.BoxGeometry(wB + 0.8, 0.85, b.d * 0.9 + 2.8), awnings[(idx + 2) % awnings.length]);
         awB.position.set(xB, 4.3, b.z);
         grp.add(awB);
+        this._addBouncer({
+          x: xA, z: b.z, y: 4.85, rx: (wA + 0.8) / 2, rz: (b.d + 2.8) / 2,
+          power: 24.5, mesh: null, baseY: 4.3, bounceAnim: 0, type: 'awning',
+        });
+        addRooftopAC(grp, xA, hA + 0.1, b.z - b.d * 0.2);
 
         // Wooden Rooftop Patio Pergola on the lower roof!
         const pgX = xB;
@@ -1058,6 +1132,50 @@ export class GrapitalWorld {
         highestY = hA;
         this.rooftops.push(new THREE.Vector3(xA, hA + 0.35, b.z));
         this.rooftops.push(new THREE.Vector3(pgX, hB + 0.35, b.z));
+
+      } else if (b.archetype === 'clock_tower_landmark') {
+        // 9. ICONIC RUMBLEVERSE MEDITERRANEAN CLOCK TOWER LANDMARK with 4 Glowing Clock Faces & Cupola Dome!
+        const baseH = b.h * 0.65;
+        const belfryH = Math.max(12, b.h * 0.35);
+        const bw = b.w * 0.82, bd = b.d * 0.82;
+        addFacadeBox(grp, b.x, baseH / 2, b.z, bw, baseH, bd, b.style === 'glass' ? 'rv_royal_gold' : b.style, 0xffffff, castSh, this.assets.materials.roofResort);
+        const midBand = new THREE.Mesh(new THREE.BoxGeometry(bw + 1.6, 1.2, bd + 1.6), this.assets.materials.gold);
+        midBand.position.set(b.x, baseH, b.z);
+        grp.add(midBand);
+
+        const cw = bw * 0.68, cd = bd * 0.68;
+        addFacadeBox(grp, b.x, baseH + belfryH / 2, b.z, cw, belfryH, cd, 'rv_resort', 0xffffff, false, this.assets.materials.roofTerracotta);
+
+        // 4 Glowing Golden Clock Faces on all 4 cardinal sides!
+        const clockSize = Math.min(cw, belfryH) * 0.56;
+        const cy = baseH + belfryH * 0.55;
+        const cfGeo = new THREE.PlaneGeometry(clockSize, clockSize);
+        const faces = [
+          [0, cd / 2 + 0.12, 0], [0, -cd / 2 - 0.12, Math.PI],
+          [cw / 2 + 0.12, 0, Math.PI / 2], [-cw / 2 - 0.12, 0, -Math.PI / 2],
+        ];
+        for (const [fx, fz, ry] of faces) {
+          const cf = new THREE.Mesh(cfGeo, this.assets.materials.clockFace);
+          cf.position.set(b.x + fx, cy, b.z + fz);
+          cf.rotation.y = ry;
+          grp.add(cf);
+        }
+
+        // Turquoise Copper Dome Cupola + Golden Finial!
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(Math.min(cw, cd) * 0.45, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          tealTrimMat
+        );
+        dome.position.set(b.x, baseH + belfryH, b.z);
+        grp.add(dome);
+        const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.5, 5.5, 8), this.assets.materials.gold);
+        finial.position.set(b.x, baseH + belfryH + Math.min(cw, cd) * 0.45 + 2.4, b.z);
+        grp.add(finial);
+
+        this._addBoxCollider(b.x, baseH / 2, b.z, bw, baseH, bd, true, 'building');
+        this._addBoxCollider(b.x, baseH + belfryH / 2, b.z, cw, belfryH, cd, true, 'building');
+        highestY = baseH + belfryH;
+        this.rooftops.push(new THREE.Vector3(b.x, highestY + 0.4, b.z));
 
       } else {
         // 8. UNDER-CONSTRUCTION STEEL-FRAME TOWER with Yellow/Orange Girders & Multi-Level Decks!
@@ -1090,10 +1208,12 @@ export class GrapitalWorld {
       }
 
       if (b.billboard) {
-        const bw = 15, bh = 8.4;
+        const bw = 16, bh = 8.8;
         const bb = new THREE.Group();
+        const bList = this.assets.materials.billboards || [this.assets.materials.billboard];
+        const bMat = bList[idx % bList.length];
         bb.add(new THREE.Mesh(new THREE.BoxGeometry(bw + 0.7, bh + 0.7, 0.55), this.assets.materials.steelYellow));
-        const pF = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), this.assets.materials.billboard);
+        const pF = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), bMat);
         pF.position.z = 0.30;
         bb.add(pF);
         const pB = pF.clone(); pB.position.z = -0.30; pB.rotation.y = Math.PI; bb.add(pB);
@@ -1156,6 +1276,22 @@ export class GrapitalWorld {
         glass.position.set(0, brY + 1.65, sz);
         bg.add(glass);
       }
+      // Iconic Rumbleverse Overhead Neon Portal Arch Ribs across each Skybridge!
+      const neonCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      for (const rx of [-18, 0, 18]) {
+        for (const sz of [-brW / 2, brW / 2]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.2, 0.65), this.assets.materials.steelYellow);
+          post.position.set(rx, brY + 3.2, sz);
+          bg.add(post);
+        }
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, brW + 0.8), this.assets.materials.steelYellow);
+        topBar.position.set(rx, brY + 5.8, 0);
+        bg.add(topBar);
+        const glowBar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, brW + 0.4), neonCyan);
+        glowBar.position.set(rx, brY + 6.22, 0);
+        bg.add(glowBar);
+      }
+
       // Support steel arches landing on sidewalks at +/- 29m (with real colliders!)
       const cosR = Math.cos(br.rot), sinR = Math.sin(br.rot);
       const isNS = Math.abs(sinR) > 0.5;
@@ -1251,6 +1387,34 @@ export class GrapitalWorld {
       });
       this._addBoxCollider(cx, 0.9, cz, 3.3, 1.8, 1.9, false, 'cart');
     });
+
+    // 4. Iconic Rumbleverse Blue-Gold BOUNCY STREET TENTS at Grand Boulevard Plaza Corners!
+    const tentSpots = [
+      [-26, -42], [26, -42], [26, 42], [-26, 42],
+      [-26, -210], [26, 210], [-210, -26], [210, 26],
+    ];
+    for (const [tx, tz] of tentSpots) {
+      if (!this._isClearOfBuildings(tx, tz, 5.5)) continue;
+      const tg = new THREE.Group();
+      for (const [lx, lz] of [[-2.4, -2.4], [2.4, -2.4], [2.4, 2.4], [-2.4, 2.4]]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 3.5, 6), this.assets.materials.chrome);
+        leg.position.set(lx, 1.75, lz);
+        tg.add(leg);
+      }
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.5, 5.6), this.assets.materials.bouncyCanopy);
+      roof.position.y = 3.65;
+      tg.add(roof);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(3.8, 1.1, 4), this.assets.materials.bouncyCanopy);
+      cap.rotation.y = Math.PI / 4;
+      cap.position.y = 4.4;
+      tg.add(cap);
+      tg.position.set(tx, 0.12, tz);
+      this.scene.add(tg);
+      this._addBouncer({
+        x: tx, z: tz, y: 4.15, rx: 2.9, rz: 2.9, power: 29.0,
+        mesh: tg, baseY: 0.12, bounceAnim: 0, type: 'tent',
+      });
+    }
   }
 
   // Orbiting Giant GRAPITAL RUMBLE Stadium Blimp + Drifting Volumetric Sky Clouds!
@@ -1439,6 +1603,15 @@ export class GrapitalWorld {
     );
     glow.position.y = 0.24;
     grp.add(glow);
+    // Floating Glowing Jump-Pad Halo Ring (spots Jump Pads across blocks!)
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.65, 0.085, 8, 22),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+    );
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 1.65;
+    grp.add(halo);
+    this.jumpRings.push({ mesh: halo, baseY: 1.65, phase: x * 0.07 + z * 0.05 });
     grp.position.set(x, y, z);
     this.scene.add(grp);
 
@@ -1467,9 +1640,49 @@ export class GrapitalWorld {
     );
     water.position.set(fx, 1.4, fz);
     this.scene.add(water);
-    const statue = new THREE.Mesh(new THREE.TorusKnotGeometry(2.6, 0.72, 48, 12), this.assets.materials.gold);
-    statue.position.set(fx, 6.2, fz);
-    this.scene.add(statue);
+    // Iconic Golden Flexing Strongman Champion Monument Statue rising from Grapital Park Fountain!
+    const statueGrp = new THREE.Group();
+    const gMat = this.assets.materials.gold;
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 2.2, 8), this.assets.materials.whiteTrim);
+    plinth.position.y = 2.4;
+    statueGrp.add(plinth);
+    // Athletic Legs
+    for (const sx of [-0.75, 0.75]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 3.2, 10), gMat);
+      leg.position.set(sx, 5.1, 0);
+      statueGrp.add(leg);
+    }
+    // Muscular V-Taper Torso + Championship Belt
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 0.95, 3.4, 12), gMat);
+    torso.position.y = 8.2;
+    statueGrp.add(torso);
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.08, 0.45, 14), this.assets.materials.steelOrange);
+    belt.position.y = 6.8;
+    statueGrp.add(belt);
+    // Heroic Double-Bicep Flexing Arms!
+    for (const sx of [-1, 1]) {
+      const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.38, 2.1, 10), gMat);
+      upperArm.rotation.z = sx * 1.25;
+      upperArm.position.set(sx * 2.15, 9.3, 0);
+      statueGrp.add(upperArm);
+      const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 2.0, 10), gMat);
+      foreArm.rotation.z = sx * -0.25;
+      foreArm.position.set(sx * 3.15, 10.65, 0);
+      statueGrp.add(foreArm);
+      const fist = new THREE.Mesh(new THREE.SphereGeometry(0.52, 10, 8), gMat);
+      fist.position.set(sx * 2.9, 11.7, 0);
+      statueGrp.add(fist);
+    }
+    // Champion Head & Crown!
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.82, 14, 12), gMat);
+    head.position.y = 10.75;
+    statueGrp.add(head);
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.16, 8, 16), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    crown.rotation.x = Math.PI / 2;
+    crown.position.y = 11.55;
+    statueGrp.add(crown);
+    statueGrp.position.set(fx, 0, fz);
+    this.staticBatchRoot.add(statueGrp);
     this._addBoxCollider(fx, 1.3, fz, 21, 2.6, 21, true, 'fountain');
 
     const barkMat = this.assets.materials.bark;
@@ -1937,7 +2150,9 @@ export class GrapitalWorld {
         this.oceanMat.uniforms.uSkyColor.value.setHex(0xffb37b);
       }
       if (bloomPass) bloomPass.strength = 0.32;
-      if (this.assets.materials.billboard) this.assets.materials.billboard.emissiveIntensity = 0.55;
+      for (const bm of (this.assets.materials.billboards || [this.assets.materials.billboard])) {
+        if (bm) bm.emissiveIntensity = 0.55;
+      }
       if (this.assets.materials.shopfront) this.assets.materials.shopfront.emissiveIntensity = 0.42;
       for (const sp of this.spotlights) sp.pivot.children[0].material.opacity = 0.19;
     } else if (m === 'night') {
@@ -1952,7 +2167,9 @@ export class GrapitalWorld {
         this.oceanMat.uniforms.uSkyColor.value.setHex(0x38bdf8);
       }
       if (bloomPass) bloomPass.strength = 0.42;
-      if (this.assets.materials.billboard) this.assets.materials.billboard.emissiveIntensity = 1.05;
+      for (const bm of (this.assets.materials.billboards || [this.assets.materials.billboard])) {
+        if (bm) bm.emissiveIntensity = 1.05;
+      }
       if (this.assets.materials.shopfront) this.assets.materials.shopfront.emissiveIntensity = 0.85;
       for (const sp of this.spotlights) sp.pivot.children[0].material.opacity = 0.28;
     } else {
@@ -1967,7 +2184,9 @@ export class GrapitalWorld {
         this.oceanMat.uniforms.uSkyColor.value.setHex(0x9be6ff);
       }
       if (bloomPass) bloomPass.strength = 0.22;
-      if (this.assets.materials.billboard) this.assets.materials.billboard.emissiveIntensity = 0.25;
+      for (const bm of (this.assets.materials.billboards || [this.assets.materials.billboard])) {
+        if (bm) bm.emissiveIntensity = 0.25;
+      }
       if (this.assets.materials.shopfront) this.assets.materials.shopfront.emissiveIntensity = 0.14;
       for (const sp of this.spotlights) sp.pivot.children[0].material.opacity = 0.12;
     }
@@ -2087,6 +2306,14 @@ export class GrapitalWorld {
       this.arenaCrown.rotation.y = elapsed * 0.85;
       this.arenaCrown.position.y = 20.6 + Math.sin(elapsed * 1.8) * 0.65;
     }
+    if (this.jumpRings.length > 0) {
+      for (const jr of this.jumpRings) {
+        if (!jr.mesh.parent?.visible) continue;
+        jr.mesh.position.y = jr.baseY + Math.sin(elapsed * 3.0 + jr.phase) * 0.35;
+        const sc = 0.92 + Math.sin(elapsed * 3.0 + jr.phase) * 0.1;
+        jr.mesh.scale.setScalar(sc);
+      }
+    }
 
     // Distance-cull distant parked cars, lamps, hydrants & carts every 0.25s without touching visuals in view!
     this.cullTimer -= dt;
@@ -2117,9 +2344,11 @@ export class GrapitalWorld {
       }
       if (b.bounceAnim > 0) {
         b.bounceAnim = Math.max(0, b.bounceAnim - dt * 4.2);
-        const s = 1 - Math.sin(b.bounceAnim * Math.PI) * 0.16;
-        if (b.type === 'car') b.mesh.scale.set(1.1 / Math.sqrt(s), 1.1 * s, 1.1 / Math.sqrt(s));
-        else b.mesh.scale.set(1, s, 1);
+        if (b.mesh) {
+          const s = 1 - Math.sin(b.bounceAnim * Math.PI) * 0.16;
+          if (b.type === 'car') b.mesh.scale.set(1.1 / Math.sqrt(s), 1.1 * s, 1.1 / Math.sqrt(s));
+          else b.mesh.scale.set(1, s, 1);
+        }
       }
     }
 

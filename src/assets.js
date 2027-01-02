@@ -296,42 +296,53 @@ export class AssetManager {
       color: 0x62d955,
       side: THREE.DoubleSide,
     });
-    // Crisp procedural Rumbleverse vector-style billboard (replaces AI image!)
-    this.materials.billboard = new THREE.MeshStandardMaterial({
-      map: this._makeCanvasTex(512, 256, (ctx, w, h) => {
-        const g = ctx.createLinearGradient(0, 0, w, h);
-        g.addColorStop(0, '#0f2d6b');
-        g.addColorStop(0.5, '#0284c7');
-        g.addColorStop(1, '#ea580c');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
-        // Dynamic diagonal broadcast stripes
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
-        for (let x = -h; x < w + h; x += 64) {
-          ctx.beginPath();
-          ctx.moveTo(x, 0);
-          ctx.lineTo(x + 28, 0);
-          ctx.lineTo(x + 28 - h * 0.5, h);
-          ctx.lineTo(x - h * 0.5, h);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 14;
-        ctx.strokeRect(8, 8, w - 16, h - 16);
-        ctx.fillStyle = '#fde047';
-        ctx.font = 'italic 900 58px Impact, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('★ GRAPITAL CITY ★', w / 2, 118);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'italic 900 34px Impact, sans-serif';
-        ctx.fillText('RUMBLE ARENA LIVE', w / 2, 178);
-      }),
-      emissive: new THREE.Color(0x1e3a8a),
-      emissiveIntensity: 0.25,
-      roughness: 0.35,
-      metalness: 0.12,
-    });
+    // 5 Unique Procedural Rumbleverse Parody Billboards & Murals!
+    const makeBillboard = (c1, c2, borderCol, line1, line2, accentCol, emissiveHex) =>
+      new THREE.MeshStandardMaterial({
+        map: this._makeCanvasTex(512, 256, (ctx, w, h) => {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, c1);
+          g.addColorStop(1, c2);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+          // Dynamic comic diagonal burst stripes
+          ctx.fillStyle = 'rgba(255,255,255,0.09)';
+          for (let x = -h; x < w + h; x += 58) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x + 26, 0);
+            ctx.lineTo(x + 26 - h * 0.48, h);
+            ctx.lineTo(x - h * 0.48, h);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.strokeStyle = borderCol;
+          ctx.lineWidth = 14;
+          ctx.strokeRect(8, 8, w - 16, h - 16);
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.font = 'italic 900 54px Impact, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(line1, w / 2 + 4, 120);
+          ctx.fillStyle = accentCol;
+          ctx.fillText(line1, w / 2, 116);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'italic 900 30px Impact, sans-serif';
+          ctx.fillText(line2, w / 2, 178);
+        }),
+        emissive: new THREE.Color(emissiveHex),
+        emissiveIntensity: 0.25,
+        roughness: 0.34,
+        metalness: 0.12,
+      });
+
+    this.materials.billboards = [
+      makeBillboard('#0f2d6b', '#ea580c', '#facc15', '★ GRAPITAL RUMBLE ★', 'ŞAMPİYONA ARENA CANLI', '#fde047', 0x1e3a8a),
+      makeBillboard('#991b1b', '#f59e0b', '#fef08a', '🍗 CLUCKIN\' GOOD', 'KIZARMIŞ TAVUK = TAM CAN!', '#fef08a', 0x9a3412),
+      makeBillboard('#3b0764', '#0284c7', '#38bdf8', '💪 SKIP LEGGERDAY', 'PROTEİN TOZU • SÜPER GÜÇ', '#38bdf8', 0x4c1d95),
+      makeBillboard('#be123c', '#1e293b', '#facc15', '🔥 SUPLEX CITY', 'YÜKSEKTEN ÇAK • KRATER AÇ!', '#facc15', 0x881337),
+      makeBillboard('#0f766e', '#ec4899', '#67e8f9', '🌴 LOW KEY RESORT', 'GÜNEŞ • PLAJ • NAKAVT', '#fef08a', 0x0e7490),
+    ];
+    this.materials.billboard = this.materials.billboards[0];
 
     // Warm glowing Rumbleverse storefront ground-floor lobby material!
     this.materials.shopfront = new THREE.MeshStandardMaterial({
@@ -509,6 +520,16 @@ export class AssetManager {
       normalMap: this.textures.stucco?.normalMap || null,
       roughnessMap: this.textures.stucco?.roughnessMap || null,
     };
+    this.textures.rv_miami_pink = {
+      map: makeFacade('#ec6b83', '#fef3c7', '#0e4f6e', '#fff7ed', { shutterCol: '#2dd4bf', winMid: '#0ea5e9', winBot: '#bae6fd', balcony: true, rows: 4, cols: 4 }),
+      normalMap: this.textures.stucco?.normalMap || null,
+      roughnessMap: this.textures.stucco?.roughnessMap || null,
+    };
+    this.textures.rv_royal_gold = {
+      map: makeFacade('#172554', '#facc15', '#1e3a8a', '#fde047', { winMid: '#f59e0b', winBot: '#fef08a', padX: 16, bandH: 12, rows: 4, cols: 4 }),
+      normalMap: this.textures.skyscraper_glass?.normalMap || null,
+      roughnessMap: this.textures.skyscraper_glass?.roughnessMap || null,
+    };
     this.textures.rv_warehouse = {
       map: this._makeCanvasTex(512, 512, (ctx, w, h) => {
         ctx.fillStyle = '#2d6a8e';
@@ -566,6 +587,69 @@ export class AssetManager {
       makeAwning('#f97316', '#fff7ed'),
       makeAwning('#8b5cf6', '#ffffff'),
     ];
+
+    // Iconic Rumbleverse Blue-Gold Bouncy Tent / Bounce Canopy Texture!
+    this.materials.bouncyCanopy = new THREE.MeshStandardMaterial({
+      map: this._makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 18;
+        ctx.strokeRect(12, 12, w - 24, h - 24);
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(128, 128, 86, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 10;
+        ctx.stroke();
+        // Upward bounce chevrons!
+        ctx.fillStyle = '#fde047';
+        for (const dy of [-24, 18]) {
+          ctx.beginPath();
+          ctx.moveTo(128, 92 + dy);
+          ctx.lineTo(174, 134 + dy);
+          ctx.lineTo(154, 134 + dy);
+          ctx.lineTo(128, 110 + dy);
+          ctx.lineTo(102, 134 + dy);
+          ctx.lineTo(82, 134 + dy);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }),
+      emissive: new THREE.Color(0x0284c7),
+      emissiveIntensity: 0.25,
+      roughness: 0.42,
+    });
+
+    // Golden Clock Face for Grapital Clock Tower Landmark!
+    this.materials.clockFace = new THREE.MeshStandardMaterial({
+      map: this._makeCanvasTex(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 16;
+        ctx.beginPath();
+        ctx.arc(128, 128, 112, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(128 + Math.cos(a) * 86, 128 + Math.sin(a) * 86, i % 3 === 0 ? 7 : 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(128, 128); ctx.lineTo(128, 62); ctx.stroke();
+        ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.moveTo(128, 128); ctx.lineTo(182, 110); ctx.stroke();
+      }),
+      emissive: new THREE.Color(0xfef08a),
+      emissiveIntensity: 0.35,
+      roughness: 0.3,
+    });
 
     // Rooftop Helipad "H" Deck Texture
     this.materials.helipad = new THREE.MeshStandardMaterial({
@@ -625,6 +709,10 @@ export class AssetManager {
       set = this.textures.rv_brick_warm; tileW = 11; tileH = 11; metalness = 0.06; roughness = 0.82; normalScale = 0.9;
     } else if (style === 'rv_resort') {
       set = this.textures.rv_resort; tileW = 13; tileH = 12; metalness = 0.15; roughness = 0.62; normalScale = 0.55;
+    } else if (style === 'rv_miami_pink') {
+      set = this.textures.rv_miami_pink; tileW = 12; tileH = 12; metalness = 0.12; roughness = 0.66; normalScale = 0.6;
+    } else if (style === 'rv_royal_gold') {
+      set = this.textures.rv_royal_gold; tileW = 13; tileH = 13; metalness = 0.52; roughness = 0.28; normalScale = 0.72;
     } else if (style === 'rv_warehouse') {
       set = this.textures.rv_warehouse; tileW = 14; tileH = 11; metalness = 0.42; roughness = 0.52; normalScale = 0.75;
     } else if (style === 'apartment') {

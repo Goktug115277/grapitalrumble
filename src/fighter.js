@@ -1991,7 +1991,14 @@ export class Fighter {
       return;
     }
 
-    if (wasAir && this.grounded) this.peakAirY = this.pos.y;
+    if (wasAir && this.grounded) {
+      const fallH = Math.max(0, this.peakAirY - this.pos.y);
+      if (this.isPlayer && fallH > 2.2) {
+        this.vfx.spawnTrailPuff(this.pos.clone().add(new THREE.Vector3(0, 0.2, 0)), 0xe2e8f0, Math.min(1.1, 0.45 + fallH * 0.04), 0.32);
+        this.vfx.spawnTrailPuff(this.pos.clone().add(new THREE.Vector3(0.35, 0.2, -0.35)), 0xfde047, 0.38, 0.24);
+      }
+      this.peakAirY = this.pos.y;
+    }
     this._syncTransformAndAnim(dt, moveSpeed, playerPos, camFwd);
   }
 
@@ -2144,6 +2151,9 @@ export class Fighter {
       } else if (isFastAir) {
         this.vfx.spawnTrailPuff(this.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0x22d3ee, 0.52, 0.22);
         this.trailTimer = 0.055;
+      } else if (this.grounded && Math.hypot(this.vel.x, this.vel.z) > 13.5) {
+        this.vfx.spawnTrailPuff(this.pos.clone().add(new THREE.Vector3(0, 0.18, 0)), 0xe2e8f0, 0.36, 0.24);
+        this.trailTimer = 0.095;
       }
     }
   }

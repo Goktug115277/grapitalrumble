@@ -463,7 +463,10 @@ export class HUDManager {
     if (this.el.hpText) this.el.hpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
 
     const stamPct = Math.max(0, Math.min(100, (player.stamina / player.maxStamina) * 100));
-    if (this.el.stamFill) this.el.stamFill.style.width = `${stamPct}%`;
+    if (this.el.stamFill) {
+      this.el.stamFill.style.width = `${stamPct}%`;
+      this.el.stamFill.classList.toggle('low', stamPct < 22);
+    }
 
     // 2. Superstar Meter
     if (this.el.superFill) this.el.superFill.style.width = `${Math.min(100, player.superMeter)}%`;
@@ -645,13 +648,19 @@ export class HUDManager {
       nameEl.style.color = '#94a3b8';
       tagEl.textContent = 'BOŞ';
       tagEl.style.background = '#475569';
-      if (cardEl) cardEl.style.borderColor = 'rgba(255,255,255,0.14)';
+      if (cardEl) {
+        cardEl.style.borderColor = 'rgba(255,255,255,0.14)';
+        cardEl.classList.remove('equipped');
+      }
     } else {
       nameEl.textContent = move.trName;
       nameEl.style.color = '#f8fafc';
       tagEl.textContent = move.type === 'vicious' ? 'BLOK KIRICI' : 'ÖZEL VURUŞ';
       tagEl.style.background = move.color;
-      if (cardEl) cardEl.style.borderColor = move.color;
+      if (cardEl) {
+        cardEl.style.borderColor = move.color;
+        cardEl.classList.add('equipped');
+      }
     }
   }
 
