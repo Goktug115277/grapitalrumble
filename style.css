@@ -1650,3 +1650,29 @@ html, body {
   box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
   white-space: nowrap;
 }
+
+.gamepad-pill {
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.gamepad-pill:hover {
+  transform: scale(1.04);
+  box-shadow: 0 0 20px rgba(56, 189, 248, 0.75);
+}
+.gp-led-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Analog / D-Pad Spatial UI Navigation Focus Ring */
+.gp-focus {
+  outline: 3px solid #facc15 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.35), 0 0 22px rgba(250, 204, 21, 0.65) !important;
+  position: relative;
+  z-index: 4;
+}

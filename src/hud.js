@@ -108,6 +108,7 @@ export class HUDManager {
     this._staticMapCache = new Map(); // size -> offscreen Canvas
     this._lastMapDrawMs = 0;
     this._lastFeedRenderMs = 0;
+    this.gamepadMode = false;
     this._populateMoveGuide();
   }
 
@@ -287,6 +288,57 @@ export class HUDManager {
   setLoading(pct, label) {
     if (this.el.loadBar) this.el.loadBar.style.width = `${pct}%`;
     if (this.el.loadText) this.el.loadText.textContent = `${label} (${pct}%)`;
+  }
+
+  setGamepadMode(active) {
+    const on = Boolean(active);
+    if (this.gamepadMode === on) return;
+    this.gamepadMode = on;
+    // Force dirty-checked HUD slots to re-render with PS / Keyboard labels!
+    this._cache.pockKey = '';
+    this._cache.grabCd = '';
+    this._cache.wpn = '';
+    this._cache.interactPrompt = '';
+
+    const setElText = (sel, txt) => {
+      const el = document.querySelector(sel);
+      if (el) el.textContent = txt;
+    };
+    setElText('#spec-q-card .keycap', on ? 'L1' : 'Q');
+    setElText('#spec-e-card .keycap', on ? 'R1' : 'E');
+    setElText('#btn-slot-q .keycap', on ? 'L1' : 'Q');
+    setElText('#btn-slot-e .keycap', on ? 'R1' : 'E');
+    setElText('#btn-slot-cancel', on ? 'İptal [○]' : 'İptal [ESC]');
+    const spFoot = document.querySelector('#slot-picker .sp-footer span');
+    if (spFoot) {
+      spFoot.innerHTML = on
+        ? '<b>L1</b> veya <b>R1</b> tuşuna bas — eski kitap yere düşer'
+        : '<b>Q</b> veya <b>E</b> tuşuna bas — eski kitap yere düşer';
+    }
+    const cannonDesc = document.querySelector('#cannon-overlay .cannon-desc');
+    if (cannonDesc) {
+      cannonDesc.innerHTML = on
+        ? '<b>Sol / Sağ Analog</b> ile istediğin bölgeye nişan al — <b>✕ veya R2</b> ile ateşle!'
+        : 'Fare veya <b>WASD</b> ile istediğin bölgeye nişan al — <b>SOL TIK / SPACE</b> ile ateşle!';
+    }
+    setElText('#btn-fire-cannon', on ? '🔥 TOPU ATEŞLE! [✕]' : '🔥 TOPU ATEŞLE!');
+    setElText('#btn-play', on ? '🔥 MAÇA GİR [✕]' : '🔥 MAÇA GİR (OYNA)');
+    setElText('#btn-lobby-emote', on ? '💪 POZ VER [△]' : '💪 POZ VER');
+    setElText('#btn-resume', on ? '▶ DEVAM ET [✕]' : '▶ DEVAM ET');
+    setElText('#btn-rematch', on ? '🔥 YENİ MAÇ BAŞLAT [✕]' : '🔥 YENİ MAÇ BAŞLAT');
+    setElText('#btn-back-menu', on ? '🏠 LOBİYE DÖN [○]' : '🏠 LOBİYE DÖN');
+    const dragHints = document.querySelectorAll('.pl-drag-hint');
+    dragHints.forEach((h) => {
+      h.textContent = on
+        ? '🎮 Sol Analog: Menüde Gez · ✕ Seç · L1/R1 Sekme · Sağ Analog: Karakteri 360° Döndür'
+        : '🖱️ Karakteri 360° döndürmek için ekrana sürükle';
+    });
+    const tacHint = document.querySelector('#tac-map-overlay .tac-map-head span:last-child');
+    if (tacHint) {
+      tacHint.innerHTML = on
+        ? 'Kapatmak için <b>Touchpad</b> veya <b>○</b>'
+        : 'Kapatmak için <b>TAB</b> veya <b>ESC</b>';
+    }
   }
 
   hideLoading() {
@@ -474,7 +526,7 @@ export class HUDManager {
       this.el.superText.textContent = player.superstarActive
         ? `★ SÜPERSTAR AKTİF! (${player.superstarTimer.toFixed(1)}s)`
         : player.superMeter >= 100
-          ? '★ HAZIR! [G] BAS!'
+          ? (this.gamepadMode ? '★ HAZIR! [L1+R1] BAS!' : '★ HAZIR! [G] BAS!')
           : `★ SÜPERSTAR ${Math.floor(player.superMeter)}%`;
     }
     this.el.superBtnHint?.classList.toggle('ready', player.superMeter >= 100 || player.superstarActive);
@@ -536,14 +588,18 @@ export class HUDManager {
       } else {
         this.el.grabCdBadge.classList.add('ready');
         this.el.grabCdBadge.classList.remove('cooling');
-        this._setText('grabCd', this.el.grabCdBadge, player.superstarActive ? '★ SÜPER SUPLEX HAZIR!' : '🔴 SAĞ TIK KAPMA: HAZIR');
+        const grabTxt = player.superstarActive
+          ? (this.gamepadMode ? '★ SÜPER SUPLEX HAZIR! [△]' : '★ SÜPER SUPLEX HAZIR!')
+          : (this.gamepadMode ? '🔴 △ KAPMA: HAZIR' : '🔴 SAĞ TIK KAPMA: HAZIR');
+        this._setText('grabCd', this.el.grabCdBadge, grabTxt);
       }
     }
 
     if (this.el.weaponBadge) {
       if (player.heldWeapon) {
         this.el.weaponBadge.classList.remove('hidden');
-        this._setText('wpn', this.el.weaponBadge, `${player.heldWeapon.def.icon} ${player.heldWeapon.def.short} (${player.heldWeapon.usesLeft}) · [R] FIRLAT`);
+        const throwKey = this.gamepadMode ? '[▶]' : '[R]';
+        this._setText('wpn', this.el.weaponBadge, `${player.heldWeapon.def.icon} ${player.heldWeapon.def.short} (${player.heldWeapon.usesLeft}) · ${throwKey} FIRLAT`);
       } else {
         this.el.weaponBadge.classList.add('hidden');
       }
@@ -551,13 +607,13 @@ export class HUDManager {
 
     // 6. Pockets 1-4 (dirty-checked!)
     if (this.el.pocketsRow) {
-      const pockKey = player.pockets.map((p) => (p ? p.id : '')).join('|');
+      const pockKey = `${this.gamepadMode ? 'G:' : 'K:'}` + player.pockets.map((p) => (p ? p.id : '')).join('|');
       if (this._cache.pockKey !== pockKey) {
         this._cache.pockKey = pockKey;
         this.el.pocketsRow.innerHTML = player.pockets
           .map((item, idx) =>
             `<div class="pocket-slot ${item ? 'filled' : ''}">
-              <span class="pk-key">${idx + 1}</span>
+              <span class="pk-key">${this.gamepadMode ? '▼' : idx + 1}</span>
               <span class="pk-icon">${item ? item.icon : '·'}</span>
               <span class="pk-lbl">${item ? item.short : ''}</span>
             </div>`
@@ -602,9 +658,10 @@ export class HUDManager {
       if (!slotPickerOpen && nearestPickup && player.alive && !player.inBarge && !player.skydiving) {
         this.el.interactPrompt.classList.remove('hidden');
         const label = nearestPickup.kind === 'magazine'
-          ? `📖 ${nearestPickup.moveDef.trName} (Slot Seç: Q / E)`
+          ? `📖 ${nearestPickup.moveDef.trName} (Slot Seç: ${this.gamepadMode ? 'L1 / R1' : 'Q / E'})`
           : `${nearestPickup.itemDef.icon} ${nearestPickup.itemDef.name} Al`;
-        this._setHTML('interactPrompt', this.el.interactPrompt, `<span class="keycap">F</span> ${label}`);
+        const pickKey = this.gamepadMode ? 'R3 / ◀' : 'F';
+        this._setHTML('interactPrompt', this.el.interactPrompt, `<span class="keycap">${pickKey}</span> ${label}`);
       } else {
         this.el.interactPrompt.classList.add('hidden');
       }

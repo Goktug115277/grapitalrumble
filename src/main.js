@@ -784,6 +784,8 @@ class RumbleverseGame {
     this.audio.init();
     this.audio.playUIClick();
     this._clearMatch();
+    this.gamepad.clearUIFocus();
+    this.gamepad.setLightbarState('match');
     if (this.lobbyFighter) this.lobbyFighter.root.visible = false;
     for (const mf of this.lobbyMateFighters.values()) {
       mf.root.visible = false;
@@ -916,6 +918,7 @@ class RumbleverseGame {
     this._syncLobbySquadShowcase(this.net.members);
     this.hud.showLobby();
     this.audio.setMusicMode('lobby');
+    this.gamepad.setLightbarState('lobby');
   }
 
   _clearMatch() {
@@ -973,7 +976,12 @@ class RumbleverseGame {
       this.comboDmg += data.dmg || 0;
       this.comboTimer = 3.4;
       this.hud.updateCombo(this.comboCount, this.comboDmg);
-      if (data.heavy) this.fovPunch = Math.min(this.fovPunch, -5.5);
+      if (data.heavy) {
+        this.fovPunch = Math.min(this.fovPunch, -5.5);
+        this.gamepad.rumble(175, 0.60, 0.90);
+      } else {
+        this.gamepad.rumble(85, 0.35, 0.55);
+      }
       // Co-op client reports hits on bots to Host authoritatively
       if (this.net.isClient() && data.target && data.target.teamId !== 'humans') {
         const dx = data.target.pos.x - this.player.pos.x;
@@ -992,7 +1000,12 @@ class RumbleverseGame {
       }
     } else if (type === 'hit_taken') {
       this.hud.triggerHitFlash();
-      if (data.heavy) this.fovPunch = Math.min(this.fovPunch, -4.0);
+      if (data.heavy || (data.dmg || 0) >= 140) {
+        this.fovPunch = Math.min(this.fovPunch, -4.0);
+        this.gamepad.rumble(210, 0.70, 0.95);
+      } else {
+        this.gamepad.rumble(115, 0.45, 0.65);
+      }
       if (data.attacker && this.player) {
         const dx = data.attacker.pos.x - this.player.pos.x;
         const dz = data.attacker.pos.z - this.player.pos.z;
@@ -1004,27 +1017,36 @@ class RumbleverseGame {
       this.hud.triggerImpactFlash('rgba(34, 211, 238, 0.36)');
       this.triggerSlowMo(0.24, 0.32);
       this.fovPunch = -7.5;
+      this.gamepad.rumblePattern([
+        { duration: 70, weak: 0.9, strong: 0.4, gap: 45 },
+        { duration: 135, weak: 0.5, strong: 0.95 },
+      ]);
     } else if (type === 'clash') {
       this.hud.showAnnouncer('⚡ ÇARPIŞMA! (CLASH)', 'Eşit öncelikli hamleler havada patladı!', '#38bdf8', 1800);
       this.hud.triggerImpactFlash('rgba(56, 189, 248, 0.30)');
       this.fovPunch = -6.0;
+      this.gamepad.rumble(150, 0.85, 0.75);
     } else if (type === 'guard_break') {
       this.hud.showAnnouncer('💥 BLOK KIRILDI!', 'Rakip sersemledi — şimdi bitirici vur!', '#f87171', 2100);
       this.hud.triggerImpactFlash('rgba(248, 113, 113, 0.32)');
       this.fovPunch = -7.0;
+      this.gamepad.rumble(220, 0.65, 1.0);
     } else if (type === 'sky_slam') {
       this.hud.showAnnouncer(`☄️ GÖKYÜZÜNDEN ÇAKIŞ x${data.mult.toFixed(1)}!`, `${data.move} ile yere krater açtın!`, '#fb923c', 2400);
       this.hud.triggerImpactFlash('rgba(251, 146, 60, 0.38)');
       this.triggerSlowMo(0.26, 0.34);
       this.fovPunch = -9.5;
+      this.gamepad.rumble(280, 0.80, 1.0);
     } else if (type === 'heavy_slam') {
       this.fovPunch = data.isSuper ? -11.0 : -7.0;
+      this.gamepad.rumble(data.isSuper ? 320 : 210, 0.75, 1.0);
       if (data.isSuper) {
         this.hud.triggerImpactFlash('rgba(250, 204, 21, 0.42)');
         this.triggerSlowMo(0.32, 0.28);
       }
     } else if (type === 'charged_blast') {
       this.fovPunch = data.isFull ? -9.0 : -4.5;
+      this.gamepad.rumble(data.isFull ? 250 : 140, 0.65, 0.95);
       if (data.isFull) {
         this.hud.triggerImpactFlash('rgba(255, 77, 0, 0.36)');
         this.triggerSlowMo(0.20, 0.35);
@@ -1034,6 +1056,7 @@ class RumbleverseGame {
       this.comboDmg += 65;
       this.comboTimer = 3.4;
       this.hud.updateCombo(this.comboCount, this.comboDmg);
+      this.gamepad.rumble(140, 0.55, 0.80);
     }
   };
 
@@ -1052,6 +1075,10 @@ class RumbleverseGame {
       this.killStreakTimer = 15.0;
       this.hud.triggerImpactFlash('rgba(250, 204, 21, 0.38)');
       this.triggerSlowMo(0.32, 0.28);
+      this.gamepad.rumblePattern([
+        { duration: 140, weak: 0.7, strong: 0.95, gap: 55 },
+        { duration: 200, weak: 0.9, strong: 1.0 },
+      ]);
       if (this.killStreak >= 2) {
         const streakTitles = {
           2: '🔥 2x ÇİFTE NAKAVT!',
@@ -1096,10 +1123,12 @@ class RumbleverseGame {
 
     if (alive.length <= 5 && this.mode === 'playing') {
       this.audio.setMusicMode('final');
+      this.gamepad.setLightbarState('final');
       if (!this.finalRingAnnounced) {
         this.finalRingAnnounced = true;
         this.hud.showAnnouncer('🔥 SON 5 — FİNAL RİNG!', 'Şampiyonluk için herkes burada!', '#f43f5e', 3200);
         this.audio.playRingBell(3);
+        this.gamepad.rumble(260, 0.6, 0.9);
       }
     }
 
@@ -1139,7 +1168,18 @@ class RumbleverseGame {
       this._saveCareer();
       if (victory) this.vfx.spawnConfetti(this.player.pos, 48);
     }
-    if (victory) this.audio.playVictory();
+    if (victory) {
+      this.audio.playVictory();
+      this.gamepad.setLightbarState('win');
+      this.gamepad.rumblePattern([
+        { duration: 160, weak: 0.65, strong: 0.9, gap: 70 },
+        { duration: 160, weak: 0.75, strong: 0.95, gap: 70 },
+        { duration: 300, weak: 0.95, strong: 1.0 },
+      ]);
+    } else {
+      this.gamepad.setLightbarState('final');
+      this.gamepad.rumble(320, 0.6, 1.0);
+    }
     this.audio.setMusicMode('lobby');
     this.hud.showEndScreen(victory, rank, this.fighters.length, this.player, this.matchElapsed, this.remotePlayers.size > 0);
   }
@@ -1323,6 +1363,12 @@ class RumbleverseGame {
       } else if (e.code === 'KeyV' || e.code === 'KeyX') {
         this.player.startDodge(this._getPlayerMoveVec());
       } else if (e.code === 'KeyG') {
+        if (this.player.superMeter >= 100 && !this.player.superstarActive) {
+          this.gamepad.rumblePattern([
+            { duration: 130, weak: 0.6, strong: 0.85, gap: 35 },
+            { duration: 240, weak: 0.9, strong: 1.0 },
+          ]);
+        }
         this.player.activateSuperstar();
       } else if (e.code === 'KeyR') {
         const proj = this.player.throwHeldWeapon(this.fighters, aimYaw);
@@ -1546,24 +1592,53 @@ class RumbleverseGame {
 
   _bindGamepadEvents() {
     const badge = document.getElementById('gamepad-badge');
-    const syncBadge = (connected, label) => {
-      if (badge) {
-        badge.classList.toggle('hidden', !connected);
-        if (connected) badge.textContent = `🎮 ${label.toUpperCase()}`;
+    const renderBadge = (connected, label, rgb, hidReady) => {
+      if (!badge) return;
+      badge.classList.toggle('hidden', !connected);
+      if (!connected) return;
+      const [r, g, b] = rgb || this.gamepad.lightbarColor;
+      const dotStyle = `background:rgb(${r},${g},${b});box-shadow:0 0 8px rgb(${r},${g},${b});`;
+      const hidSuffix = !hidReady && this.gamepad.supportsWebHID() && this.gamepad.isPlayStation
+        ? ' · 💡 LED BAĞLA'
+        : '';
+      badge.innerHTML = `<span class="gp-led-dot" style="${dotStyle}"></span>🎮 ${label.toUpperCase()}${hidSuffix}`;
+      badge.title = hidReady
+        ? 'PlayStation Kontrolcü & RGB LED Işık Çubuğu Aktif (Maç: Yeşil · Final Ring: Kırmızı · Zafer: Sarı)'
+        : 'PlayStation RGB LED ışığını (Yeşil/Kırmızı/Sarı) etkinleştirmek için tıkla';
+    };
+
+    badge?.addEventListener('click', async () => {
+      const ok = await this.gamepad.connectHID(true);
+      if (ok) {
+        this.gamepad.rumble(130, 0.4, 0.6);
+        renderBadge(true, this.gamepad.controllerName, this.gamepad.lightbarColor, true);
       }
-      if (this.mode === 'playing' && !this.paused) {
-        this.hud.setPointerHint(!this.pointerLocked && !connected);
+    });
+
+    this.gamepad.onLightbarChange = (r, g, b, _state, hidReady) => {
+      if (this.gamepad.connected) {
+        renderBadge(true, this.gamepad.controllerName, [r, g, b], hidReady);
       }
     };
+
     this.gamepad.onConnectionChange = (connected, label) => {
-      syncBadge(connected, label);
+      this.hud.setGamepadMode(connected);
+      renderBadge(connected, label, this.gamepad.lightbarColor, this.gamepad.hidReady);
       if (connected) {
         this.gamepad.rumble(140, 0.35, 0.45);
+        // Sync current lightbar state immediately
+        if (this.mode === 'menu') this.gamepad.setLightbarState('lobby');
+        else if (this.mode === 'playing' || this.mode === 'cannon') {
+          this.gamepad.setLightbarState(this.finalRingAnnounced || (this.world?.ringPhaseIndex >= 3) ? 'final' : 'match');
+        }
         if (this.mode === 'playing' || this.mode === 'cannon') {
-          this.hud.showAnnouncer(`🎮 ${label.toUpperCase()} BAĞLANDI!`, 'Sol Analog: Hareket · Sağ Analog: Kamera · □ Vur · △ Kap · L2 Blok · R2 Koş', '#38bdf8', 3200);
+          this.hud.showAnnouncer(`🎮 ${label.toUpperCase()} BAĞLANDI!`, 'Ekran tuşları PlayStation düzenine geçti · L1/R1 Özel · □ Vur · △ Kap', '#38bdf8', 3200);
         }
       } else if (this.mode === 'playing') {
         this.hud.showAnnouncer('🎮 KONTROLCÜ BAĞLANTISI KESİLDİ', 'Klavye ve fare ile devam edebilirsin', '#f59e0b', 2400);
+      }
+      if (this.mode === 'playing' && !this.paused) {
+        this.hud.setPointerHint(!this.pointerLocked && !connected);
       }
     };
   }
@@ -1580,7 +1655,7 @@ class RumbleverseGame {
       this.audio.init();
     }
 
-    // 1. LOBBY MENU CONTROLS
+    // 1. LOBBY MENU CONTROLS (Full Left-Stick / D-Pad UI Navigation + Right-Stick 360° Hero Spin!)
     if (this.mode === 'menu') {
       if (Math.abs(this.gamepad.rightStick.x) > 0.05) {
         this.lobbyYaw += this.gamepad.rightStick.x * 2.8 * rawDt;
@@ -1591,32 +1666,51 @@ class RumbleverseGame {
         const dir = this.gamepad.justPressed(PS.R1) ? 1 : -1;
         const nextTab = tabs[(cur + dir + tabs.length) % tabs.length];
         document.querySelector(`.nav-tab[data-tab="${nextTab}"]`)?.click();
+        this.gamepad.clearUIFocus();
       }
+      const activePanel = document.getElementById(`tab-${this.activeTab}`);
+      this.gamepad.navigateUI(activePanel, rawDt);
+
       if (this.gamepad.justPressed(PS.TRIANGLE)) {
         this.lobbyFighter?.triggerLobbyEmote();
+        this.gamepad.rumble(80, 0.3, 0.35);
       }
-      if (this.gamepad.justPressed(PS.CROSS) && this.activeTab === 'play') {
-        this.startMatch();
+      if (this.gamepad.justPressed(PS.CROSS)) {
+        if (!this.gamepad.activateFocused() && this.activeTab === 'play') {
+          this.startMatch();
+        }
+      }
+      if (this.gamepad.justPressed(PS.CIRCLE) && this.activeTab !== 'play') {
+        document.querySelector('.nav-tab[data-tab="play"]')?.click();
+        this.gamepad.clearUIFocus();
       }
       return;
     }
 
-    // 2. END SCREEN CONTROLS
+    // 2. END SCREEN CONTROLS (Analog UI Nav + ✕ Confirm / ○ Lobby)
     if (this.mode === 'ended') {
-      if (this.gamepad.justPressed(PS.CROSS)) this.startMatch();
-      else if (this.gamepad.justPressed(PS.CIRCLE)) this.returnToLobby();
+      this.gamepad.navigateUI(document.getElementById('end-screen'), rawDt);
+      if (this.gamepad.justPressed(PS.CROSS)) {
+        if (!this.gamepad.activateFocused()) this.startMatch();
+      } else if (this.gamepad.justPressed(PS.CIRCLE)) {
+        this.returnToLobby();
+      }
       return;
     }
 
-    // 3. PAUSE MODAL CONTROLS
+    // 3. PAUSE MODAL CONTROLS (Analog UI Nav + ✕ Select / ○ or Options Resume)
     if (this.paused) {
-      if (
-        this.gamepad.justPressed(PS.OPTIONS) ||
-        this.gamepad.justPressed(PS.CROSS) ||
-        this.gamepad.justPressed(PS.CIRCLE)
-      ) {
+      this.gamepad.navigateUI(document.getElementById('pause-modal'), rawDt);
+      if (this.gamepad.justPressed(PS.OPTIONS) || this.gamepad.justPressed(PS.CIRCLE)) {
         this.paused = false;
+        this.gamepad.clearUIFocus();
         this.hud.setPauseVisible(false);
+      } else if (this.gamepad.justPressed(PS.CROSS)) {
+        if (!this.gamepad.activateFocused()) {
+          this.paused = false;
+          this.gamepad.clearUIFocus();
+          this.hud.setPauseVisible(false);
+        }
       }
       return;
     }
@@ -1631,7 +1725,7 @@ class RumbleverseGame {
       if (Math.abs(sx) > 0.01) this.cannonAimX += sx * aimSpeed;
       if (Math.abs(sy) > 0.01) this.cannonAimZ += sy * aimSpeed;
       if (this.gamepad.justPressed(PS.CROSS) || this.gamepad.justPressed(PS.R2)) {
-        this.gamepad.rumble(220, 0.6, 0.9);
+        this.gamepad.rumble(240, 0.65, 0.95);
         this.firePlayerCannon();
       }
       return;
@@ -1639,6 +1733,12 @@ class RumbleverseGame {
 
     // 5. LIVE BATTLE ROYALE GAMEPLAY!
     if (this.mode !== 'playing' || !this.player || !this.player.alive) return;
+
+    // Auto-sync controller LED lightbar: Green during match -> Red in Final Ring!
+    if (this.world) {
+      const isFinal = this.finalRingAnnounced || this.world.ringPhaseIndex >= 3;
+      this.gamepad.setLightbarState(isFinal ? 'final' : 'match');
+    }
 
     // Pause / Back
     if (this.gamepad.justPressed(PS.OPTIONS)) {
@@ -1756,8 +1856,13 @@ class RumbleverseGame {
 
     // L1 + R1 together: Activate Superstar Mode!
     if (this.gamepad.justPressedL1R1()) {
+      if (this.player.superMeter >= 100 && !this.player.superstarActive) {
+        this.gamepad.rumblePattern([
+          { duration: 130, weak: 0.6, strong: 0.85, gap: 35 },
+          { duration: 240, weak: 0.9, strong: 1.0 },
+        ]);
+      }
       this.player.activateSuperstar();
-      this.gamepad.rumble(260, 0.7, 1.0);
     } else {
       // L1: Special Move 1 (Q Slot) | R1: Special Move 2 (E Slot)
       if (this.gamepad.justPressed(PS.L1)) {
@@ -1803,9 +1908,12 @@ class RumbleverseGame {
 
     // D-Pad Up: Superstar if ready, otherwise Champion Emote!
     if (this.gamepad.justPressed(PS.DPAD_UP)) {
-      if (this.player.superMeter >= 100 && !this.player.superActive) {
+      if (this.player.superMeter >= 100 && !this.player.superstarActive) {
+        this.gamepad.rumblePattern([
+          { duration: 130, weak: 0.6, strong: 0.85, gap: 35 },
+          { duration: 240, weak: 0.9, strong: 1.0 },
+        ]);
         this.player.activateSuperstar();
-        this.gamepad.rumble(260, 0.7, 1.0);
       } else {
         this.player.startEmote();
       }
