@@ -11,6 +11,7 @@ export class SoundEngine {
     this.enabled = true;
     this.sfxVolume = 0.72;
     this.musicVolume = 0.42;
+    this.trackGain = { lobby: 1.0, barge: 1.45, battle: 1.45, final: 1.15 };
     this.noiseBuffer = null;
 
     // Adaptive Music Sequencer State + Local OST Audio Engine
@@ -79,7 +80,7 @@ export class SoundEngine {
       old.pause();
     }
     const el = new Audio();
-    el.preload = (slot === 'lobby' || slot === 'barge') ? 'auto' : 'metadata';
+    el.preload = (slot === 'lobby' || slot === 'barge' || slot === 'battle') ? 'auto' : 'metadata';
     el.loop = true;
     el.volume = 0;
     el.src = url;
@@ -131,9 +132,15 @@ export class SoundEngine {
     this.fadingTimers.set(el, tid);
   }
 
+  _getTrackVolume(slot = this.musicMode) {
+    if (!this.enabled) return 0;
+    const mult = this.trackGain[slot] ?? 1.0;
+    return Math.max(0, Math.min(1, this.musicVolume * mult));
+  }
+
   _syncCustomTrack(forceRestart = false) {
     const url = this.customTracks[this.musicMode];
-    const targetVol = this.enabled ? this.musicVolume : 0;
+    const targetVol = this._getTrackVolume(this.musicMode);
 
     if (!url) {
       if (this.activeAudioEl) {
@@ -171,7 +178,7 @@ export class SoundEngine {
     if (p && typeof p.then === 'function') {
       p.then(() => {
         if (this.activeAudioEl === el) {
-          this._fadeTo(el, this.enabled ? this.musicVolume : 0, 380, false);
+          this._fadeTo(el, this._getTrackVolume(this.musicMode), 380, false);
         }
       }).catch(() => {});
     } else {
@@ -201,7 +208,7 @@ export class SoundEngine {
     this.bargeDropPendingBattle = true;
     this._cancelFade(el);
     el.loop = false;
-    el.volume = this.enabled ? this.musicVolume : 0;
+    el.volume = this._getTrackVolume('barge');
 
     // Seek directly to the 17.52s "LET'S GO!" drop cue if we haven't hit it yet
     const seekToDrop = () => {
@@ -274,7 +281,7 @@ export class SoundEngine {
     if (this.musicGain) this.musicGain.gain.value = this.musicVolume;
     if (this.activeAudioEl) {
       this._cancelFade(this.activeAudioEl);
-      this.activeAudioEl.volume = this.enabled ? this.musicVolume : 0;
+      this.activeAudioEl.volume = this._getTrackVolume(this.activeCustomSlot || this.musicMode);
     }
   }
 
@@ -283,7 +290,7 @@ export class SoundEngine {
     if (this.master) this.master.gain.value = this.enabled ? 1.0 : 0.0;
     if (this.activeAudioEl) {
       this._cancelFade(this.activeAudioEl);
-      this.activeAudioEl.volume = this.enabled ? this.musicVolume : 0;
+      this.activeAudioEl.volume = this._getTrackVolume(this.activeCustomSlot || this.musicMode);
       if (this.enabled && this.activeAudioEl.paused) {
         this.activeAudioEl.play().catch(() => {});
       }
